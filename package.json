@@ -1,0 +1,44 @@
+{
+  "name": "delivery-bro",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@10.10.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "db:format": "prisma format --schema prisma/schema.prisma",
+    "db:validate": "prisma validate --schema prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema prisma/schema.prisma",
+    "db:seed": "pnpm --filter @delivery/shared build && prisma generate --schema prisma/schema.prisma && prisma db seed --schema prisma/schema.prisma",
+    "build": "pnpm -r --if-present build",
+    "dev:api": "pnpm --filter @delivery/api dev",
+    "dev:admin": "pnpm --filter @delivery/admin dev",
+    "dev:mobile": "pnpm --filter @delivery/mobile start",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm --filter @delivery/shared build && pnpm -r --if-present typecheck && tsc -p prisma/tsconfig.json",
+    "test": "pnpm -r --if-present test"
+  },
+  "devDependencies": {
+    "@delivery/shared": "workspace:*",
+    "@eslint/js": "^10.0.1",
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/client": "6.19.3",
+    "@types/node": "^26.6.6",
+    "eslint": "^10.14.0",
+    "prettier": "^3.10.1",
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.72.2"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma",
+    "seed": "tsx prisma/seed.ts"
+  }
+}

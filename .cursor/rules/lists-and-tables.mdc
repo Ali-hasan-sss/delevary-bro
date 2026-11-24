@@ -1,0 +1,11 @@
+---
+description: Table alignment, list search, pagination, and delete confirmation
+alwaysApply: true
+---
+
+# Lists, tables, and delete confirmation
+
+- Table header and body cells share one column track. Use `table-layout: fixed` and the same `text-align: start` on `th` and `td`. Keep the cell direction RTL. Isolate phone numbers, counts, and dates in an inline `span.num` (`direction: ltr; unicode-bidi: isolate`). Do not set `dir="ltr"` on a table cell or a block inside it.
+- Staff, captains, and cash custody share one admin list at `/staff` (search by name or phone, role, status). Per-row actions use a dropdown. Captain custody opens as a table of movements with add/edit/delete for manual ISSUE/RETURN rows (edit/delete via accounting reversal). Company commission is one percent on the settings page, not a rule table.
+- List HTTP responses are paginated on the server. Query: `page` (default 1), `pageSize` (default 20, max 100), `q`, plus the screen filters. The body keeps the existing array key and adds `page: { page, pageSize, total, pageCount }`. Single-resource responses stay unpaged. The admin pager keeps the current filters, and a new search starts at page 1.
+- Delete opens the in-app confirmation modal. Never call `window.confirm` or `window.alert` for delete.

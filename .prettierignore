@@ -1,0 +1,10 @@
+node_modules
+apps/api/src/generated
+dist
+.next
+.expo
+coverage
+pnpm-lock.yaml
+apps/mobile/android
+apps/mobile/ios
+**/*.md

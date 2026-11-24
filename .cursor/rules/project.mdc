@@ -1,0 +1,303 @@
+# Cursor Project Rules — Motorcycle Delivery Management Platform
+
+These rules are mandatory for every agent, chat, Composer, and implementation task in this repository. They take precedence over convenience, speed, and assumptions. Read this file before changing any code.
+
+## 1. Product scope and confirmed business rules
+
+Build a production-ready delivery company management platform for motorcycle couriers.
+
+### Applications
+- **Mobile app:** one React Native application for both Captains (couriers) and Controllers. The authenticated user's role determines the available navigation, screens, actions, and permissions.
+- **Admin dashboard:** Next.js web application for administrators and authorized controllers.
+- **Backend API:** Node.js + Express + TypeScript.
+- **Database:** PostgreSQL with Prisma ORM.
+- **Realtime:** Socket.IO for the live available-orders room and operational updates.
+- **No public registration:** only an authorized administrator creates staff accounts and assigns roles. Do not add customer self-registration or public staff signup.
+
+### Confirmed business decisions — do not change without explicit approval
+1. The Captain collects the **entire customer amount** from the customer.
+2. Company commission is a **percentage of the delivery fee only**, never a percentage of item purchases or the full customer total.
+3. Cash custody stays **with the Captain** while employed; it is returned to the company on leave or termination (not a mandatory daily cash return). Business-day ledgers still roll via `CARRY_FORWARD`.
+4. Order dispatch is **first valid Captain to claim wins**.
+5. Financial reconciliation is performed **daily** for operations reporting; standing cash float is separate from that report cycle.
+6. Customer collection by Captain is the **full amount**: item subtotal + delivery fee.
+7. Each Captain has an individually configurable maximum number of active orders, set by an administrator. Different Captains may have different limits.
+8. Company issues cash custody so the Captain can pay for order purchases; top-ups are allowed; full return is on offboarding.
+9. Track physical equipment custody (bag, uniform, helmet, and configurable equipment) per holder — Captains and staff/controllers may hold company items.
+10. Do not add online customer payment flows. Customer pays the Captain directly.
+
+### Financial definitions
+- `itemsSubtotal`: actual purchase amount for the order.
+- `deliveryFee`: delivery charge paid by customer.
+- `customerTotal = itemsSubtotal + deliveryFee`.
+- `commission = deliveryFee * commissionPercentage`.
+- `captainDeliveryEarning = deliveryFee - commission`.
+- Company commission revenue is the commission only. Never treat `customerTotal` as company revenue or profit.
+- Order purchase expenses are distinct from company operating expenses.
+- Cash advance/custody is not customer collection. Maintain separate ledgers and balances.
+- Preserve the currency on every monetary record. Use Decimal/precise decimal arithmetic, never JavaScript floating-point for money. Use integer minor units only if the project explicitly standardizes that approach; otherwise use Prisma Decimal and decimal-safe libraries.
+- Snapshot commission percentage, commission amount, delivery fee, item subtotal, customer total, and currency for each order when its financial terms are approved. Later commission-rule changes must not rewrite historical orders.
+- A Captain's settlement must account for: opening/issued cash custody, purchase expenses paid, unused advance returned, customer collections received, amount handed to company, Captain's delivery earnings, company commission, and any approved adjustments. Do not merge these concepts into one unexplained balance.
+- Every financial posting must be auditable and idempotent. Never silently edit or delete posted financial records; use reversals/adjustments with an audit trail.
+
+## 2. Required architecture and engineering standards
+
+Use a TypeScript monorepo unless the existing repository already has an established structure. Inspect before creating or reorganizing.
+
+Preferred structure:
+- `apps/api` — Express API, Socket.IO, authentication, authorization, domain services.
+- `apps/admin` — Next.js admin/controller dashboard.
+- `apps/mobile` — React Native application (Expo unless the repository already specifies another supported RN setup).
+- `packages/shared` — shared types, schemas, constants, and DTO contracts where appropriate.
+- `packages/config` — shared lint/TypeScript configuration if useful.
+- `prisma` — schema, migrations, seed.
+- `docs` — architecture, business rules, API and operational documentation.
+
+Technical requirements:
+- TypeScript strict mode; avoid `any`. If unavoidable, isolate it and explain it.
+- Clear module boundaries: routes/controllers -> application services -> domain/business rules -> repositories/data access.
+- Validate all external input at API boundaries using Zod (or an already-installed equivalent).
+- Centralized error handling, structured logging, request IDs, environment validation, and safe production error responses.
+- Use DTOs; never expose Prisma models directly as public API contracts.
+- Every new HTTP endpoint must include an `@openapi` Swagger block on the route in the same change. The block records the method, full path, summary, authentication, request, responses, and error codes. A route without that block is incomplete. Do not put secrets, password hashes, or live tokens in the spec. Serve the generated document at `/docs`.
+- Authentication must use secure password hashing (Argon2id or bcrypt with appropriate work factor), access/refresh token strategy, refresh-token rotation/revocation, session/device management, and rate limiting for login.
+- Enforce authorization on the server for every protected endpoint and Socket.IO event. Hiding a button is not authorization.
+- Apply least privilege and deny-by-default access.
+- Use database transactions for multi-step business operations.
+- Add database indexes for real query patterns and pagination.
+- Use cursor or stable pagination for large lists; avoid unbounded queries.
+- Store timestamps in UTC; render in the configured business timezone. Business date must be explicit/configurable and must not depend accidentally on the server timezone.
+- Use migrations; never use `prisma db push` as the production deployment strategy.
+- Keep secrets in environment variables. Commit `.env.example` only with placeholders. Never log passwords, tokens, or sensitive customer data.
+- Add tests for business rules, permissions, concurrency, and financial calculations.
+- Do not add libraries without checking whether an equivalent dependency already exists.
+
+## 3. Roles and access control
+
+Implement database-backed roles and permissions, not hard-coded role checks scattered throughout the UI.
+
+Initial roles:
+- `ADMIN`
+- `CONTROLLER`
+- `CAPTAIN`
+
+Expected capabilities:
+- **ADMIN:** manage staff, roles/permissions, Captain profiles and limits, commission settings, orders, cash custody, settlements, equipment, expenses, reports, company settings, audit logs.
+- **CONTROLLER:** create and manage orders within assigned scope; view live dispatch and operational screens; assign/reassign only if explicitly permitted; perform permitted daily operations and review relevant reports. No access to role administration, global settings, or unrestricted financial configuration unless explicitly granted.
+- **CAPTAIN:** view own profile and availability; receive/claim available orders; view own active/completed orders; update only permitted order statuses; record purchase expenses; submit customer collection and cash/settlement information; view own custody and equipment assignments.
+
+Create a permission matrix and seed permissions with stable keys such as:
+- `staff.read`, `staff.create`, `staff.update`, `staff.deactivate`
+- `roles.read`, `roles.manage`
+- `orders.read.all`, `orders.read.own`, `orders.create`, `orders.update`, `orders.cancel`
+- `orders.claim`, `orders.status.update`, `orders.expense.create`
+- `dispatch.read`, `dispatch.assign`, `dispatch.release`
+- `captains.manage`, `captains.limits.manage`
+- `commission.read`, `commission.manage`
+- `custody.read.all`, `custody.read.own`, `custody.issue`, `custody.return`, `custody.reconcile`
+- `collections.read.all`, `collections.read.own`, `collections.verify`
+- `settlements.read.all`, `settlements.read.own`, `settlements.create`, `settlements.approve`
+- `equipment.manage`, `equipment.assign`, `equipment.return`
+- `business_expenses.manage`
+- `reports.read.operational`, `reports.read.financial`
+- `settings.manage`, `audit.read`
+
+Permission names are examples to refine into a consistent set, not a reason to omit any required capability. The backend must check permissions on every route and socket event. Add tests proving cross-Captain data access is denied.
+
+## 4. Order lifecycle and realtime dispatch
+
+Model order status transitions explicitly. Do not allow arbitrary status changes.
+
+Suggested lifecycle:
+- `DRAFT`
+- `AVAILABLE`
+- `ASSIGNED`
+- `PICKING_UP`
+- `PICKED_UP`
+- `ON_THE_WAY`
+- `DELIVERED`
+- `COMPLETED`
+- `CANCELLED`
+
+Define and document allowed transitions and which role/permission can perform each transition. Completion must validate the required operational and financial facts. Do not mark an order completed merely because a Captain taps a button if required collection or confirmation is missing.
+
+### Atomic first-claim-wins
+The claim operation must be race-safe:
+1. Authenticate the Captain and verify active account, availability, and claim permission.
+2. Lock or otherwise serialize access to the Captain profile/active-order capacity check.
+3. Verify the Captain's current active-order count is below their configured `maxActiveOrders`.
+4. Atomically claim only if the order is still `AVAILABLE` and unassigned (conditional update or equivalent transaction-safe approach).
+5. Create assignment and status history in the same database transaction.
+6. If another Captain won, return a clear conflict response; do not create a duplicate assignment.
+7. Emit Socket.IO updates only after the transaction commits.
+8. Remove the order from the available-orders room for all connected clients and send the winning Captain the assignment confirmation.
+9. Re-check permissions and ownership on all later order events.
+
+Do not rely on client-side disabling, socket timing, or an in-memory mutex for correctness. PostgreSQL is the source of truth. Consider idempotency keys for claim requests and all financial mutations.
+
+Socket.IO requirements:
+- Authenticated sockets only.
+- Join rooms based on role and authorized scope; never trust a client-supplied room name.
+- Validate event payloads and permissions.
+- Handle reconnect/resync: on reconnect, client fetches authoritative available orders and own active orders from the API.
+- Do not broadcast sensitive customer details to all Captains. Broadcast only the minimum data needed to decide whether to claim; return full details only to the assigned Captain and authorized staff.
+- Publish events after commit, ideally via a transactional outbox if the implementation complexity warrants it.
+- Document event names, payload schemas, and room rules.
+
+## 5. Captain capacity and availability
+
+A Captain may hold and manage more than one order at the same time.
+
+- The administrator sets `maxActiveOrders` independently for each Captain.
+- There is no single limit applied to every Captain. Different Captains may have different limits.
+- A Captain cannot receive a new order after reaching the maximum assigned to that Captain.
+- An order counts as active from the moment receipt succeeds until the order is closed or finally cancelled. Use one central status list for this count in the API, reporting, and tests.
+- The server checks the limit on every receipt. The client must not be the only check.
+- The check and the receipt run in one atomic operation that stays correct when several receipts run at the same time, including attempts from multiple devices.
+- Each order keeps its own status and its own operational and financial records. Those records stay independent of the Captain's other orders.
+- Receiving a new order does not cancel a previous order and does not change the status of a previous order.
+- Add an availability toggle controlled by the Captain only if account status and company policy permit it.
+- Admin can set or change a Captain's limit and see the current active-order count.
+- Never allow a deactivated or suspended Captain to claim orders.
+
+## 6. Cash custody, customer collections, settlements, and accounting
+
+Implement separate domain modules and ledgers for:
+1. Daily cash custody/advance issued to a Captain.
+2. Purchase expenses for specific orders paid from custody.
+3. Full customer collections collected by Captain.
+4. Daily handover/reconciliation with the company.
+5. Captain delivery earnings and company commission.
+6. Company operating expenses.
+7. Equipment custody.
+
+Do not infer accounting balances from mutable summary fields alone. Ledger/movement records are the source of truth; summary fields are cached projections and must be rebuildable.
+
+Accounting safeguards:
+- Use double-entry journal entries where the project accounting design calls for them.
+- Validate debit/credit balance per currency before posting. Prisma schema alone cannot guarantee this; enforce in the posting service and consider a PostgreSQL deferred constraint trigger if justified.
+- Posted entries are immutable; corrections are reversal entries.
+- Ensure all journal lines use compatible currencies and account rules.
+- Use idempotency/reference uniqueness to prevent duplicate posting.
+- Define account chart and posting rules in documentation before implementing reports.
+- A settlement must be explainable line-by-line and reproducible from source records.
+- Do not double-count an order purchase as both an order expense and a company operating expense.
+- Commission calculation must use the snapshotted delivery fee and percentage.
+- Rounding policy must be explicit and tested.
+
+Before implementation, write example accounting scenarios and expected balances, including:
+- Daily advance issued, partial purchase spend, unused cash returned.
+- Captain collects full customer total.
+- Company receives customer collections.
+- Company recognizes order purchase cost, Captain delivery earning, and commission.
+- Cancelled order and reversed collection/expense.
+- Partial settlement and settlement correction.
+Use the confirmed formula: with purchases 100,000, delivery fee 20,000, commission 20% of delivery fee = 4,000, Captain delivery earning = 16,000, customer total = 120,000. Company commission revenue is 4,000 before company operating expenses; 120,000 is not company revenue.
+
+## 7. Equipment custody
+
+Support configurable equipment types and individual equipment items, assignment to a Captain, return, condition, loss/damage records, notes, and movement history. Prevent one physical equipment item from having more than one active assignment. Keep a full audit trail.
+
+## 8. Admin dashboard and mobile UX
+
+Use the installed **ui-ux-pro-max** skill as a required design workflow:
+- First inspect the repository and determine how the skill is invoked in this environment.
+- Read and follow the skill's instructions and generated design guidance before designing screens.
+- Do not assume the CLI command name; inspect the installed skill files and project configuration.
+- Apply the skill consistently across admin dashboard and mobile app.
+- Do not stop after generating a design plan; implement the UI.
+
+Design direction:
+- Modern, professional logistics/dispatch SaaS.
+- Clear information hierarchy, strong readability, consistent spacing, accessible contrast, responsive layouts.
+- Arabic-first with full RTL support and English support; use correct direction per locale and ensure icons, tables, forms, navigation, and numbers behave correctly.
+- Use a cohesive design system: colors, typography, spacing, radii, elevation, buttons, inputs, tables, dialogs, badges, empty/loading/error states.
+- Prefer a restrained operational palette. The final palette and typography should be selected using ui-ux-pro-max skill guidance and recorded in `docs/design-system.md`.
+- Dashboard must work on desktop and tablet; mobile app must work on common phone sizes.
+- Use reusable components, not duplicated page-specific styling.
+- Provide skeleton/loading, empty, error, offline/reconnect, permission-denied, and success states.
+- Avoid placeholder-looking screens, excessive gradients, excessive animation, and decorative charts without real data.
+- Charts and KPI cards must use real API data and clearly defined calculations.
+- Use accessible labels, keyboard navigation on web, touch-friendly controls on mobile, and confirmation for destructive/financial actions.
+
+### Required dashboard areas
+- Overview dashboard: orders today, active orders, available orders, completed/cancelled orders, Captain availability, collections, custody outstanding, commission revenue.
+- Live dispatch board: available orders and assigned/in-progress orders, with filters and safe refresh.
+- Orders: list, create, detail, status timeline, item lines, expenses, customer collection, assignment history.
+- Captains: list, profile, availability, active orders, configurable order limit, custody, settlements, equipment.
+- Staff and roles: account creation/deactivation, role assignment, permission management.
+- Finance: commission rules, daily custody, customer collections, daily settlements, ledger/journal, business expenses.
+- Equipment: inventory, assignment, returns, condition and movement history.
+- Reports: operational and financial reports with date/currency filters and export where authorized.
+- Audit log and company settings.
+
+### Required mobile areas
+- Login and session management.
+- Role-based navigation.
+- Captain home: availability, active-order count vs personal limit, available-order room, active orders.
+- Available-order preview with only necessary information and claim action.
+- Order detail and step-by-step status progression.
+- Purchase expense entry with amount, currency, receipt/photo if supported, and validation.
+- Customer collection: full amount due, amount collected, payment confirmation/evidence if required by policy.
+- Captain daily custody balance and settlement summary.
+- Captain equipment list and report issue/return where allowed.
+- Controller screens: create order, live dispatch, order monitoring, and authorized daily operations.
+- Push notifications if supported by project setup; socket events remain the live in-app channel.
+
+## 9. Security, privacy, and audit
+
+- Validate ownership and scope server-side on every read/write.
+- Captains can only access their own financial, order, custody, collection, and equipment records unless explicitly authorized otherwise.
+- Controllers see only authorized operational/financial data.
+- Never expose password hashes, refresh tokens, internal notes, or full customer details in public dispatch events.
+- Add audit events for staff/role changes, order creation/cancellation/assignment, financial mutations, commission changes, settlements, custody movements, and equipment movements.
+- Use rate limiting, secure headers, CORS allowlists, request size limits, safe file upload validation, and protection against mass assignment.
+- If receipts/images are supported, validate MIME type and file size, use generated storage keys, and keep storage credentials server-side.
+- Do not store card data or implement online payment.
+
+## 10. Testing and quality gates
+
+Every phase must include appropriate tests. Minimum:
+- Unit tests for commission, customer total, Captain earning, settlement arithmetic, rounding, and status transitions.
+- Integration tests for auth, permissions, order lifecycle, custody, collections, and settlement.
+- Concurrency test: two Captains claim the same order simultaneously; exactly one succeeds.
+- Capacity concurrency test: multiple simultaneous claims cannot exceed a Captain's `maxActiveOrders`.
+- Socket tests: only authorized rooms receive events; reconnect restores authoritative state.
+- Security tests: Captain A cannot access Captain B's records.
+- Migration/seed tests on a clean database.
+- Frontend component and critical flow tests.
+- Lint, typecheck, tests, and production builds must pass before a phase is marked complete.
+
+Never hide failing tests, weaken assertions just to pass, or remove a test without explaining why and replacing its coverage.
+
+## 11. Documentation and developer experience
+
+Maintain:
+- `README.md` with prerequisites, setup, scripts, architecture, and local run instructions.
+- `.env.example` for each app/service as needed.
+- `docs/business-rules.md`
+- `docs/architecture.md`
+- `docs/permissions-matrix.md`
+- `docs/order-lifecycle.md`
+- `docs/accounting-and-settlement.md`
+- `docs/socket-events.md`
+- `docs/design-system.md`
+- `docs/deployment.md`
+- `docs/decisions/` for important architectural decisions.
+
+Document exact commands and expected results. Ensure a new developer can start the project from a clean clone.
+
+Every HTTP endpoint is documented with a Swagger `@openapi` comment beside the handler, and those comments are the source of `/docs`. When an endpoint is added or its contract changes, update the comment in the same change. The comment must match the implemented status codes and must not describe a route that does not exist.
+
+## 12. Non-negotiable implementation behavior
+
+- Do not change confirmed business rules or invent new payment/commission models.
+- Do not skip phases or implement the entire platform in one uncontrolled code dump.
+- Do not create fake data as a substitute for unfinished backend functionality in production screens. Seed data is for development/demo only and must be clearly marked.
+- Do not mark features complete if they are only visual mockups.
+- Do not leave critical TODOs, placeholder handlers, fake API responses, or buttons with no action.
+- Do not silently make breaking changes to schema or APIs.
+- Before destructive migrations or data transformations, explain impact and require explicit approval.
+- Prefer small, reviewable changes and keep the repository buildable after each phase.
+- When uncertain about a business rule, record the question in `docs/open-questions.md` and ask before implementing the irreversible behavior. Do not reopen decisions already confirmed in this file.
+- At the end of each phase, report files changed, decisions made, commands run, test/build results, known limitations, and the exact next phase. Wait for user approval before moving to the next phase unless the user explicitly authorized autonomous execution of all phases.

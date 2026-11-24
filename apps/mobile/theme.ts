@@ -1,0 +1,18 @@
+export const theme = {
+  primary: "#C2410C",
+  onPrimary: "#FFFFFF",
+  secondary: "#D71920",
+  accent: "#FFC928",
+  text: "#171717",
+  background: "#F8FAFC",
+  surface: "#FFFFFF",
+  border: "#E5E7EB",
+  muted: "#64748B",
+  dangerBg: "#FEE2E2",
+  dangerFg: "#991B1B",
+  fontRegular: "Cairo_400Regular",
+  fontMedium: "Cairo_500Medium",
+  fontSemiBold: "Cairo_600SemiBold",
+  fontBold: "Cairo_700Bold",
+  fontExtraBold: "Cairo_800ExtraBold",
+} as const;

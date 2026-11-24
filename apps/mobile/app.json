@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Delivery",
+    "slug": "delivery-bro",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.deliverybro.mobile",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "whatsapp",
+          "whatsapp-consumer"
+        ],
+        "NSLocationWhenInUseUsageDescription": "موقعك الدقيق مطلوب أثناء استخدام التطبيق لعرضك على خريطة التشغيل. لا يمكن إيقافه أثناء العمل."
+      }
+    },
+    "android": {
+      "package": "com.deliverybro.mobile",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+      "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "موقعك الدقيق مطلوب أثناء استخدام التطبيق لعرضك على خريطة التشغيل. لا يمكن إيقافه أثناء العمل."
+        }
+      ],
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "يلزم الكاميرا لتصوير فاتورة الشراء."
+        }
+      ],
+      "expo-audio",
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": true
+        }
+      ]
+    ],
+    "extra": {
+      "supportsRTL": true,
+      "forcesRTL": true
+    }
+  }
+}
