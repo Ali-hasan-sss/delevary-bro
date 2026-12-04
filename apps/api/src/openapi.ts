@@ -349,7 +349,9 @@ const definition = {
 function routeSources(): string[] {
   const moduleUrl = import.meta.url.split("?")[0] ?? import.meta.url;
   const here = path.dirname(fileURLToPath(moduleUrl));
-  const compiled = here.includes(`${path.sep}dist${path.sep}`);
+  const compiled =
+    here.endsWith(`${path.sep}dist`) ||
+    here.includes(`${path.sep}dist${path.sep}`);
   const extension = compiled ? "js" : "ts";
   return ["routes/health", "auth/routes", "staff/routes", "captains/routes", "settings/routes", "orders/routes"].map((name) => {
     const file = path.join(here, `${name}.${extension}`);
