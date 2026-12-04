@@ -32,11 +32,6 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function labelOf(pin: CaptainMapPin): string {
-  const state = pin.availability === "AVAILABLE" ? "متاح" : "غير متاح";
-  return `${pin.displayName} · ${state} · طلبات جارية ${pin.activeOrderCount}`;
-}
-
 export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -46,6 +41,13 @@ export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
   const [pins, setPins] = useState<CaptainMapPin[]>([]);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [orders, setOrders] = useState<OrderListItem[]>([]);
+  const [assignError, setAssignError] = useState("");
+  const [assignPending, setAssignPending] = useState(false);
+  const chooseRef = useRef<(id: string) => void>(() => {});
 
   useEffect(() => {
     let cancelled = false;
@@ -182,7 +184,7 @@ export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
         }),
         keyboard: false,
       });
-      marker.bindTooltip(labelOf(pin), { direction: "top", offset: [0, -18] });
+      marker.on("click", () => chooseRef.current(pin.id));
       marker.addTo(layer);
       points.push([pin.latitude, pin.longitude]);
     }
@@ -196,20 +198,6 @@ export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
     }
   }, [pins, ready]);
 
-      marker.on("click", () => chooseRef.current(pin.id));
-    <section className="stack">
-      <p className="meta">
-        الأخضر متاح، البرتقالي لديه طلب جارٍ، والرمادي غير متاح. تتحدث الخريطة
-        فور وصول موقع جديد. تُحدَّث الخريطة كل دقيقة ولا تُبقي موقعاً أقدم من ذلك.
-      </p>
-      {error ? (
-        <p className="field-error" role="alert">
-          {error}
-        </p>
-      ) : (
-        <p className="meta">{pins.length} على الخريطة</p>
-      )}
-      <div ref={host} className="fleet-map" />
   const active = pins.filter((pin) => pin.availability === "AVAILABLE");
   const focused = pins.find((pin) => pin.id === focusId) ?? null;
 
@@ -383,3 +371,25 @@ export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
           </div>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+function stateOf(pin: CaptainMapPin): string {
+  if (pin.activeOrderCount > 0) {
+    return "لديه طلب جارٍ";
+  }
+  return pin.availability === "AVAILABLE" ? "متاح" : "غير متاح";
+}
+
+function ago(iso: string): string {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) {
+    return "";
+  }
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60_000));
+  if (minutes < 1) {
+    return "الآن";
+  }
+  return `قبل ${minutes} د`;
+}

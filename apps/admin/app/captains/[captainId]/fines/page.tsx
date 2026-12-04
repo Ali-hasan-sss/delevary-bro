@@ -4,10 +4,10 @@ import type {
 } from "@delivery/shared";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { apiUrl } from "../../../../../lib/auth-contract";
-import { loadList, toQuery, type SearchParams } from "../../../../../lib/list";
-import { ACCESS_COOKIE, readUser } from "../../../../../lib/session";
-import { WorkspaceShell } from "../../../../workspace-shell";
+import { apiUrl } from "../../../../lib/auth-contract";
+import { loadList, toQuery, type SearchParams } from "../../../../lib/list";
+import { ACCESS_COOKIE, readUser } from "../../../../lib/session";
+import { WorkspaceShell } from "../../../workspace-shell";
 import { CaptainFinesBoard } from "./fines-board";
 
 export const dynamic = "force-dynamic";
