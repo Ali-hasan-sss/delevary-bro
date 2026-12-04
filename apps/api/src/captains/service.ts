@@ -87,6 +87,12 @@ export type CaptainsService = {
   ): Promise<CaptainProfileView>;
   suspend(actor: AuthUser, captainId: string): Promise<CaptainProfileView>;
   resume(actor: AuthUser, captainId: string): Promise<CaptainProfileView>;
+  locations(): Promise<CaptainMapPin[]>;
+  reportLocation(
+    user: AuthUser,
+    latitude: number,
+    longitude: number,
+  ): Promise<CaptainMapPin>;
   detail(captainId: string): Promise<CaptainDetailView>;
 };
 
