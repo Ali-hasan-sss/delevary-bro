@@ -27,7 +27,7 @@ export function CaptainFinesBoard({
 
   const openTotal = fines
     .filter((fine) => !fine.settledAt)
-    .reduce((sum, fine) => sum + BigInt(fine.amount), 0n);
+    .reduce((sum, fine) => sum + BigInt(fine.amount), BigInt(0));
 
   async function submitFine() {
     if (!canFine) {

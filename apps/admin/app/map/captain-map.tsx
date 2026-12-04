@@ -6,6 +6,8 @@ import { io, type Socket } from "socket.io-client";
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 
+type LeafletApi = typeof import("leaflet");
+
 const DAMASCUS = { latitude: 33.5138, longitude: 36.2765 };
 const FRESH_MS = 90_000;
 
@@ -24,6 +26,13 @@ function colorOf(pin: CaptainMapPin): string {
   return pin.availability === "AVAILABLE" ? "#15803D" : "#64748B";
 }
 
+function leafletOf(loaded: LeafletApi): LeafletApi {
+  const candidate = loaded as LeafletApi & { default?: LeafletApi };
+  return typeof candidate.map === "function"
+    ? candidate
+    : (candidate.default ?? candidate);
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -36,7 +45,7 @@ export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const layerRef = useRef<LayerGroup | null>(null);
-  const leafletRef = useRef<typeof import("leaflet").default | null>(null);
+  const leafletRef = useRef<LeafletApi | null>(null);
   const fitted = useRef(false);
   const [pins, setPins] = useState<CaptainMapPin[]>([]);
   const [error, setError] = useState("");
@@ -134,7 +143,7 @@ export function CaptainMapBoard({ socketUrl }: { socketUrl: string }) {
   useEffect(() => {
     let cancelled = false;
     void import("leaflet").then((loaded) => {
-      const leaflet = loaded.default;
+      const leaflet = leafletOf(loaded);
       if (cancelled || !host.current || mapRef.current) {
         return;
       }

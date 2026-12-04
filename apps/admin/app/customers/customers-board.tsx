@@ -254,12 +254,7 @@ export function CustomersBoard({
         </table>
       </div>
 
-      <Pager
-        action="/customers"
-        page={page}
-        query={{ q: query.q }}
-        filters={[]}
-      />
+      <Pager action="/customers" page={page} query={{ q: query.q }} />
 
       {addOpen ? (
         <Modal title="زبون جديد" onClose={() => setAddOpen(false)}>

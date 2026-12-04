@@ -4,7 +4,16 @@ import { useEffect, useRef } from "react";
 import type { CircleMarker, LeafletMouseEvent, Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+type LeafletApi = typeof import("leaflet");
+
 const DAMASCUS = { latitude: 33.5138, longitude: 36.2765 };
+
+function leafletOf(loaded: LeafletApi): LeafletApi {
+  const candidate = loaded as LeafletApi & { default?: LeafletApi };
+  return typeof candidate.map === "function"
+    ? candidate
+    : (candidate.default ?? candidate);
+}
 
 export function OrderMap({
   point,
@@ -16,14 +25,14 @@ export function OrderMap({
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markerRef = useRef<CircleMarker | null>(null);
-  const leafletRef = useRef<typeof import("leaflet").default | null>(null);
+  const leafletRef = useRef<LeafletApi | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   useEffect(() => {
     let cancelled = false;
     void import("leaflet").then((loaded) => {
-      const leaflet = loaded.default;
+      const leaflet = leafletOf(loaded);
       if (cancelled || !host.current || mapRef.current) {
         return;
       }
