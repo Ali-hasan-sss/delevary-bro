@@ -59,6 +59,7 @@ type StaffStore = PrismaClient | Prisma.TransactionClient;
 
 const accountInclude = {
   roleLinks: { include: { role: true } },
+  _count: { select: { expoPushTokens: true } },
 } satisfies Prisma.UserInclude;
 
 type AccountRow = Prisma.UserGetPayload<{ include: typeof accountInclude }>;
@@ -85,6 +86,7 @@ function toAccount(user: AccountRow): StaffAccount {
     phone: user.phone,
     status: isUserStatus(user.status) ? user.status : "DEACTIVATED",
     roles,
+    pushReady: user._count.expoPushTokens > 0,
   };
 }
 
@@ -275,7 +277,6 @@ export function createStaffService(options: StaffServiceOptions) {
               data: {
                 userId: user.id,
                 maxActiveOrders: input.maxActiveOrders ?? DEFAULT_CAPTAIN_LIMIT,
-                availability: "UNAVAILABLE",
               },
             });
           }
@@ -459,7 +460,6 @@ export function createStaffService(options: StaffServiceOptions) {
               data: {
                 userId,
                 maxActiveOrders: input.maxActiveOrders ?? DEFAULT_CAPTAIN_LIMIT,
-                availability: "UNAVAILABLE",
               },
             });
           }

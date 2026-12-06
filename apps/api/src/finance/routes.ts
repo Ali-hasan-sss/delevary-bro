@@ -100,6 +100,15 @@ export function financeRouter(
    *       "200":
    *         description: القائمة
    */
+  router.get("/dashboard", (req, res, next) => {
+    void (async () => {
+      await requirePermission(auth, req, "settlements.read.all");
+      const stats = await finance.dashboard();
+      res.setHeader("cache-control", "no-store");
+      res.status(200).json({ stats });
+    })().catch((error: unknown) => fail(error, next));
+  });
+
   router.get("/commissions", (req, res, next) => {
     void (async () => {
       await requirePermission(auth, req, "settlements.read.all");

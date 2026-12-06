@@ -43,12 +43,14 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { playNewOrderAlert, playPurchaseRingAlert } from "./alerts";
+import { playNewOrderAlert, startPurchaseRing, stopPurchaseRing } from "./alerts";
 import { useCaptainLocation } from "./captain-location";
 import { apiFetch } from "./api";
+import { ForceUpdateGate, OptionalUpdateBanner } from "./app-update";
 import logo from "./assets/logo1.png";
 import { AppChrome, useChromeNav } from "./chrome";
 import { ControllerShell } from "./controller";
+import { listenForPurchaseEdits, usePushRegistration } from "./push";
 import { ButtonSpinner, ScreenPlaceholder } from "./loading";
 import {
   googleMapsDirectionsUrl,
@@ -57,6 +59,8 @@ import {
 import { RtlHost } from "./rtl";
 import {
   apiUrl,
+  appRequestHeaders,
+  appVersion,
   endSession,
   peekSession,
   readSession,
@@ -151,7 +155,11 @@ export default function App() {
     <SafeAreaProvider>
       <RtlHost style={styles.safe}>
         <StatusBar style="dark" />
+        <ForceUpdateGate />
         {session ? (
+          <View style={styles.safe}>
+            <OptionalUpdateBanner />
+            <View style={styles.safe}>
           <SignedIn
             session={session}
             onSession={setSession}
@@ -161,6 +169,8 @@ export default function App() {
               });
             }}
           />
+            </View>
+          </View>
         ) : (
           <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
             <Login
@@ -274,7 +284,7 @@ function Login({ onSuccess }: { onSuccess: (session: Session) => void }) {
     try {
       const response = await fetch(`${apiUrl()}/auth/login`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: appRequestHeaders({ "content-type": "application/json" }),
         body: JSON.stringify({
           phone,
           password,
@@ -482,6 +492,7 @@ function SignedIn({
   onLogout: () => void;
   onSession: (session: Session) => void;
 }) {
+  usePushRegistration(session, onSession);
   const workspace = workspaceFor(session.user.roles);
   const captain = session.user.roles.includes("CAPTAIN");
   if (captain) {
@@ -561,14 +572,104 @@ function CaptainShell({
       delete next[orderId];
       return next;
     });
+    void apiFetch(
+      session,
+      `/notifications/purchase-notices/${orderId}/seen`,
+      { method: "POST" },
+      onSession,
+    );
   }
+
+  const purchasePending = Object.keys(editedPurchaseIds).length > 0;
+  useEffect(() => {
+    if (!purchasePending) {
+      stopPurchaseRing();
+      return;
+    }
+    startPurchaseRing();
+    return () => {
+      stopPurchaseRing();
+    };
+  }, [purchasePending]);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch(
+      session,
+      "/notifications/purchase-notices",
+      { method: "GET" },
+      onSession,
+    ).then(async (response) => {
+      if (!active || !response?.ok) {
+        return;
+      }
+      const body: unknown = await response.json();
+      const rows =
+        body &&
+        typeof body === "object" &&
+        "notices" in body &&
+        Array.isArray(body.notices)
+          ? body.notices
+          : [];
+      const notices = rows.flatMap((row) => {
+        if (!row || typeof row !== "object" || !("orderId" in row)) {
+          return [];
+        }
+        const orderId = "orderId" in row && typeof row.orderId === "string" ? row.orderId : "";
+        const code = "code" in row && typeof row.code === "string" ? row.code : "";
+        const customerName =
+          "customerName" in row && typeof row.customerName === "string"
+            ? row.customerName
+            : null;
+        if (!orderId) {
+          return [];
+        }
+        return [{ orderId, code, customerName }];
+      });
+      if (notices.length === 0) {
+        return;
+      }
+      setEditedPurchaseIds((current) => {
+        const next = { ...current };
+        for (const notice of notices) {
+          next[notice.orderId] = true;
+        }
+        return next;
+      });
+      setNotices((current) => {
+        const incoming = notices
+          .filter((notice) => !current.some((item) => item.orderId === notice.orderId))
+          .map((notice) => ({
+            orderId: notice.orderId,
+            code: notice.code,
+            customerName: notice.customerName,
+            text: "عُدّلت المشتريات.",
+            kind: "purchases" as const,
+          }));
+        return [...incoming, ...current].slice(0, 3);
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [session, onSession]);
+
+  useEffect(() => {
+    return listenForPurchaseEdits({
+      onReceived: markPurchaseEdited,
+      onOpened: (orderId) => {
+        markPurchaseEdited(orderId);
+        setTab("mine");
+        setFocusMineOrderId(orderId);
+      },
+    });
+  }, []);
 
   useLiveOrders(
     session,
     () => setPulse((value) => value + 1),
     (notice) => {
       if (notice.kind === "purchases") {
-        playPurchaseRingAlert();
         markPurchaseEdited(notice.orderId);
       }
       setNotices((current) =>
@@ -927,7 +1028,11 @@ function CaptainMain({
                     ? `تحديث مشتريات ${notice.customerName?.trim() || "الزبون"}`
                     : `تحديث على الطلب ${notice.code}`}
                 </Text>
-                <Text style={styles.noticeBody}>{notice.text}</Text>
+                <Text style={styles.noticeBody}>
+                  {notice.kind === "purchases"
+                    ? `${notice.text} اضغط بعد الاطلاع لإيقاف الرنين.`
+                    : notice.text}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -1223,7 +1328,7 @@ function useLiveOrders(
   onPatchedRef.current = onPatched;
   useEffect(() => {
     const socket = io(apiUrl(), {
-      auth: { token: session.accessToken },
+      auth: { token: session.accessToken, appVersion: appVersion() },
       reconnection: true,
     });
     const bump = () => onPulseRef.current();

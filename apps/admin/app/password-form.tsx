@@ -13,8 +13,8 @@ export function PasswordForm() {
     event.preventDefault();
     setError("");
     setDone(false);
-    if (!currentPassword || newPassword.length < 10) {
-      setError("أدخل كلمة المرور الحالية وجديدة من 10 أحرف على الأقل");
+    if (!currentPassword || newPassword.length < 8) {
+      setError("أدخل كلمة المرور الحالية وجديدة من 8 أحرف على الأقل");
       return;
     }
     setPending(true);

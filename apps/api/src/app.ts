@@ -31,7 +31,14 @@ import type { StaffService } from "./staff/service.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestId } from "./middleware/request-id.js";
 import { createOpenApiSpec } from "./openapi.js";
+import { mapsRouter } from "./maps/routes.js";
+import { notificationsRouter } from "./notifications/routes.js";
 import { healthRouter } from "./routes/health.js";
+import { mobileAppVersionGuard } from "./releases/guard.js";
+import {
+  appReleaseAdminRouter,
+  appReleasePublicRouter,
+} from "./releases/routes.js";
 
 export type AppOptions = {
   logger: Logger;
@@ -48,6 +55,7 @@ export type AppOptions = {
   equipment?: EquipmentService;
   finance?: FinanceService;
   customers?: CustomersService;
+  prisma?: import("./generated/prisma/index.js").PrismaClient;
 };
 
 export function createApp(options: AppOptions): Express {
@@ -98,6 +106,11 @@ export function createApp(options: AppOptions): Express {
     swaggerUi.setup(openApiSpec, { customSiteTitle: "DELIVERY BRO API" }),
   );
   app.use(healthRouter(options.checkDatabase));
+  if (options.prisma) {
+    app.use(mobileAppVersionGuard(options.prisma));
+    app.use(appReleasePublicRouter(options.prisma));
+  }
+  app.use(mapsRouter());
   if (options.auth) {
     app.use("/auth", authRouter(options.auth));
   }
@@ -109,6 +122,12 @@ export function createApp(options: AppOptions): Express {
   }
   if (options.auth && options.settings) {
     app.use("/settings", settingsRouter(options.auth, options.settings));
+    if (options.prisma) {
+      app.use(
+        "/settings",
+        appReleaseAdminRouter(options.auth, options.prisma),
+      );
+    }
   }
   if (options.auth && options.orders) {
     app.use("/orders", ordersRouter(options.auth, options.orders));
@@ -130,6 +149,9 @@ export function createApp(options: AppOptions): Express {
   }
   if (options.auth && options.customers) {
     app.use("/customers", customersRouter(options.auth, options.customers));
+  }
+  if (options.auth && options.prisma) {
+    app.use("/notifications", notificationsRouter(options.auth, options.prisma));
   }
   if (options.exposeTestRoutes === true) {
     app.get("/__test/boom", () => {

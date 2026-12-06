@@ -13,8 +13,18 @@ import {
   type OrderStatus,
 } from "@delivery/shared";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  forwardRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import {
+  Dimensions,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -22,6 +32,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type KeyboardEvent,
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,9 +46,9 @@ import {
 } from "./invoice-share";
 import { ButtonSpinner, ScreenPlaceholder } from "./loading";
 import { RtlHost } from "./rtl";
-import { apiUrl, type Session } from "./session";
+import { apiUrl, appVersion, type Session } from "./session";
 import { theme } from "./theme";
-import { Text, TextInput } from "./typography";
+import { Text, TextInput, type TextInputRef } from "./typography";
 
 type ControllerTab = "home" | "orders";
 
@@ -58,7 +69,7 @@ function useControllerLive(session: Session, onPulse: () => void) {
   onPulseRef.current = onPulse;
   useEffect(() => {
     const socket = io(apiUrl(), {
-      auth: { token: session.accessToken },
+      auth: { token: session.accessToken, appVersion: appVersion() },
       reconnection: true,
     });
     const bump = () => onPulseRef.current();
@@ -497,7 +508,7 @@ function ControllerOrders({
   pulse: number;
   onNeedsInvoiceCount: (count: number) => void;
 }) {
-  const [boardTab, setBoardTab] = useState<OrdersBoardTab>("active");
+  const [boardTab, setBoardTab] = useState<OrdersBoardTab>("needsInvoice");
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [counts, setCounts] = useState<StatusCounts>(emptyCounts);
   const [needsInvoiceCount, setNeedsInvoiceCount] = useState(0);
@@ -659,41 +670,59 @@ function ControllerOrders({
       <View style={styles.boardTabs}>
         {(
           [
-            { key: "active", label: "النشطة", count: activeCount },
-            { key: "pending", label: "المعلقة", count: pendingCount },
-            { key: "completed", label: "المكتملة", count: completedCount },
-            {
-              key: "needsInvoice",
-              label: "بحاجة فاتورة",
-              count: needsInvoiceCount,
-            },
+            [
+              {
+                key: "needsInvoice",
+                label: "بحاجة فاتورة",
+                count: needsInvoiceCount,
+              },
+              { key: "pending", label: "المعلقة", count: pendingCount },
+            ],
+            [
+              { key: "active", label: "النشطة", count: activeCount },
+              { key: "completed", label: "المكتملة", count: completedCount },
+            ],
           ] as const
-        ).map((tab) => {
-          const on = boardTab === tab.key;
-          const showAlertDot =
-            tab.key === "needsInvoice" && needsInvoiceCount > 0;
-          return (
-            <Pressable
-              key={tab.key}
-              style={[styles.boardTab, on ? styles.boardTabOn : null]}
-              onPress={() => setBoardTab(tab.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-            >
-              {showAlertDot ? <View style={styles.alertDot} /> : null}
-              <Text style={[styles.boardTabText, on ? styles.boardTabTextOn : null]}>
-                {tab.label}
-              </Text>
-              <View style={[styles.countPill, on ? styles.countPillOn : null]}>
-                <Text
-                  style={[styles.countPillText, on ? styles.countPillTextOn : null]}
+        ).map((row) => (
+          <View key={row[0].key} style={styles.boardTabRow}>
+            {row.map((tab) => {
+              const on = boardTab === tab.key;
+              const showAlertDot =
+                tab.key === "needsInvoice" && needsInvoiceCount > 0;
+              return (
+                <Pressable
+                  key={tab.key}
+                  style={[styles.boardTab, on ? styles.boardTabOn : null]}
+                  onPress={() => setBoardTab(tab.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
                 >
-                  {tab.count}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
+                  {showAlertDot ? <View style={styles.alertDot} /> : null}
+                  <Text
+                    style={[
+                      styles.boardTabText,
+                      on ? styles.boardTabTextOn : null,
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                  <View
+                    style={[styles.countPill, on ? styles.countPillOn : null]}
+                  >
+                    <Text
+                      style={[
+                        styles.countPillText,
+                        on ? styles.countPillTextOn : null,
+                      ]}
+                    >
+                      {tab.count}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {loading ? (
@@ -1288,6 +1317,16 @@ type CreateFieldKey =
   | "externalBaseFee"
   | "purchases";
 
+type FocusKey =
+  | "customerPhone"
+  | "customerName"
+  | "addressLine"
+  | "stopCount"
+  | "externalBaseFee"
+  | "purchases"
+  | "purchasePlace"
+  | "internalNotes";
+
 const CREATE_FIELD_ORDER: CreateFieldKey[] = [
   "customerPhone",
   "stopCount",
@@ -1346,6 +1385,13 @@ function CreateOrderModal({
   const fieldOffset = useRef<Partial<Record<CreateFieldKey, number>>>({});
   const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollY = useRef(0);
+  const keyboardTop = useRef(Dimensions.get("window").height);
+  const windowBeforeKeyboard = useRef(Dimensions.get("window").height);
+  const focusedField = useRef<View | null>(null);
+  const inputRefs = useRef<Partial<Record<FocusKey, TextInputRef | null>>>({});
+  const fieldNodes = useRef<Partial<Record<FocusKey, View | null>>>({});
+  const [keyboardInset, setKeyboardInset] = useState(0);
 
   useEffect(() => {
     if (!visible) {
@@ -1665,6 +1711,120 @@ function CreateOrderModal({
     });
   }
 
+  const showNameField = !phoneKnown && !attachedHit;
+  const hasSavedAddresses = Boolean(
+    matchedCustomer && matchedCustomer.addresses.length > 0,
+  );
+  const showAddressInput = hasSavedAddresses
+    ? newAddressMode
+    : !phoneKnown ||
+      Boolean(matchedCustomer && matchedCustomer.addresses.length === 0);
+
+  function focusChain(): FocusKey[] {
+    const keys: FocusKey[] = ["customerPhone"];
+    if (showNameField) {
+      keys.push("customerName");
+    }
+    if (showAddressInput) {
+      keys.push("addressLine");
+    }
+    keys.push("stopCount");
+    if (kind === "EXTERNAL") {
+      keys.push("externalBaseFee");
+    }
+    keys.push("purchases", "purchasePlace", "internalNotes");
+    return keys;
+  }
+
+  function focusNext(current: FocusKey) {
+    const keys = focusChain();
+    const start = keys.indexOf(current);
+    for (let index = start + 1; index < keys.length; index += 1) {
+      const key = keys[index];
+      const node = key ? inputRefs.current[key] : null;
+      if (node) {
+        node.focus();
+        return;
+      }
+    }
+    void submit();
+  }
+
+  function liftField() {
+    focusedField.current?.measureInWindow((_x, y, _w, height) => {
+      const topSafe = 96;
+      if (y < topSafe) {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, scrollY.current - (topSafe - y)),
+          animated: true,
+        });
+        return;
+      }
+      const overlap = y + height + 96 - keyboardTop.current;
+      if (overlap > 0) {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, scrollY.current + overlap),
+          animated: true,
+        });
+      }
+    });
+  }
+
+  function onFieldFocus(node: View | null) {
+    if (!node) {
+      return;
+    }
+    focusedField.current = node;
+    requestAnimationFrame(liftField);
+    setTimeout(liftField, 80);
+    setTimeout(liftField, 220);
+  }
+
+  useEffect(() => {
+    function onShow(event: KeyboardEvent) {
+      const top = event.endCoordinates.screenY;
+      keyboardTop.current = top;
+      if (Platform.OS === "ios") {
+        setKeyboardInset(0);
+        return;
+      }
+      const windowHeight = Dimensions.get("window").height;
+      const resized = windowHeight < windowBeforeKeyboard.current - 40;
+      setKeyboardInset(resized ? 0 : Math.max(0, windowHeight - top));
+    }
+    function onHide() {
+      keyboardTop.current = Dimensions.get("window").height;
+      windowBeforeKeyboard.current = Dimensions.get("window").height;
+      setKeyboardInset(0);
+      focusedField.current = null;
+    }
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      onShow,
+    );
+    const shown = Keyboard.addListener("keyboardDidShow", (event) => {
+      keyboardTop.current = event.endCoordinates.screenY;
+      requestAnimationFrame(liftField);
+    });
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      onHide,
+    );
+    return () => {
+      show.remove();
+      shown.remove();
+      hide.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (keyboardInset === 0) {
+      return;
+    }
+    const frame = requestAnimationFrame(liftField);
+    return () => cancelAnimationFrame(frame);
+  }, [keyboardInset]);
+
   async function submit() {
     const nextErrors = validateFields();
     setFieldErrors(nextErrors);
@@ -1741,16 +1901,30 @@ function CreateOrderModal({
         </View>
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.modalBody}
+          contentContainerStyle={[
+            styles.modalBody,
+            keyboardInset > 0 ? { paddingBottom: keyboardInset + 24 } : null,
+          ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
+          onScroll={(event) => {
+            scrollY.current = event.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
         >
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Field
+            ref={(node) => {
+              fieldNodes.current.customerPhone = node;
+            }}
             label="هاتف الزبون"
             error={fieldErrors.customerPhone}
             onLayout={rememberFieldOffset("customerPhone")}
           >
             <TextInput
+              ref={(node) => {
+                inputRefs.current.customerPhone = node;
+              }}
               style={[
                 styles.input,
                 styles.ltrInput,
@@ -1762,6 +1936,11 @@ function CreateOrderModal({
                 clearFieldError("customerPhone");
               }}
               keyboardType="phone-pad"
+              returnKeyType="next"
+              enterKeyHint="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => focusNext("customerPhone")}
+              onFocus={() => onFieldFocus(fieldNodes.current.customerPhone ?? null)}
               textAlign="left"
             />
             {lookupPending ? (
@@ -1895,14 +2074,29 @@ function CreateOrderModal({
               </View>
             ) : null}
           </Field>
-          {!phoneKnown && !attachedHit ? (
-            <Field label="اسم الزبون">
+          {showNameField ? (
+            <Field
+              ref={(node) => {
+                fieldNodes.current.customerName = node;
+              }}
+              label="اسم الزبون"
+            >
               <TextInput
+                ref={(node) => {
+                  inputRefs.current.customerName = node;
+                }}
                 style={styles.input}
                 value={customerName}
                 onChangeText={setCustomerName}
                 placeholder="اختياري"
                 textAlign="right"
+                returnKeyType="next"
+                enterKeyHint="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => focusNext("customerName")}
+                onFocus={() =>
+                  onFieldFocus(fieldNodes.current.customerName ?? null)
+                }
               />
             </Field>
           ) : null}
@@ -1983,13 +2177,30 @@ function CreateOrderModal({
               </View>
               {newAddressMode ? (
                 <>
+                  <View
+                    collapsable={false}
+                    ref={(node) => {
+                      fieldNodes.current.addressLine = node;
+                    }}
+                  >
                   <TextInput
+                    ref={(node) => {
+                      inputRefs.current.addressLine = node;
+                    }}
                     style={[styles.input, { marginTop: 8 }]}
                     value={addressLine}
                     onChangeText={setAddressLine}
                     placeholder="المنطقة ثم تفاصيل العنوان"
                     textAlign="right"
+                    returnKeyType="next"
+                    enterKeyHint="next"
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => focusNext("addressLine")}
+                    onFocus={() =>
+                      onFieldFocus(fieldNodes.current.addressLine ?? null)
+                    }
                   />
+                  </View>
                   <Text style={styles.hint}>
                     أول كلمة = المنطقة، والتسمية الافتراضية: المنزل — يُضاف عند
                     إنشاء الطلب
@@ -1999,13 +2210,28 @@ function CreateOrderModal({
             </Field>
           ) : !phoneKnown ||
             (matchedCustomer && matchedCustomer.addresses.length === 0) ? (
-            <Field label="العنوان">
+            <Field
+              ref={(node) => {
+                fieldNodes.current.addressLine = node;
+              }}
+              label="العنوان"
+            >
               <TextInput
+                ref={(node) => {
+                  inputRefs.current.addressLine = node;
+                }}
                 style={styles.input}
                 value={addressLine}
                 onChangeText={setAddressLine}
                 placeholder="المنطقة ثم تفاصيل العنوان"
                 textAlign="right"
+                returnKeyType="next"
+                enterKeyHint="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => focusNext("addressLine")}
+                onFocus={() =>
+                  onFieldFocus(fieldNodes.current.addressLine ?? null)
+                }
               />
               <Text style={styles.hint}>
                 أول كلمة تُحفظ كاسم المنطقة، والوسم الافتراضي: المنزل
@@ -2041,11 +2267,17 @@ function CreateOrderModal({
             </View>
           </Field>
           <Field
+            ref={(node) => {
+              fieldNodes.current.stopCount = node;
+            }}
             label="عدد نقاط التوقف"
             error={fieldErrors.stopCount}
             onLayout={rememberFieldOffset("stopCount")}
           >
             <TextInput
+              ref={(node) => {
+                inputRefs.current.stopCount = node;
+              }}
               style={[
                 styles.input,
                 styles.ltrInput,
@@ -2056,7 +2288,12 @@ function CreateOrderModal({
                 setStopCount(value);
                 clearFieldError("stopCount");
               }}
-              keyboardType="number-pad"
+              keyboardType="numeric"
+              returnKeyType="next"
+              enterKeyHint="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => focusNext("stopCount")}
+              onFocus={() => onFieldFocus(fieldNodes.current.stopCount ?? null)}
               placeholder="مثلاً 1"
               placeholderTextColor={theme.muted}
               textAlign="left"
@@ -2064,11 +2301,17 @@ function CreateOrderModal({
           </Field>
           {kind === "EXTERNAL" ? (
             <Field
+              ref={(node) => {
+                fieldNodes.current.externalBaseFee = node;
+              }}
               label="السعر الأساسي الخارجي"
               error={fieldErrors.externalBaseFee}
               onLayout={rememberFieldOffset("externalBaseFee")}
             >
               <TextInput
+                ref={(node) => {
+                  inputRefs.current.externalBaseFee = node;
+                }}
                 style={[
                   styles.input,
                   styles.ltrInput,
@@ -2079,7 +2322,14 @@ function CreateOrderModal({
                   setExternalBaseFee(value);
                   clearFieldError("externalBaseFee");
                 }}
-                keyboardType="number-pad"
+                keyboardType="numeric"
+                returnKeyType="next"
+                enterKeyHint="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => focusNext("externalBaseFee")}
+                onFocus={() =>
+                  onFieldFocus(fieldNodes.current.externalBaseFee ?? null)
+                }
                 textAlign="left"
               />
             </Field>
@@ -2088,11 +2338,17 @@ function CreateOrderModal({
             أجرة التوصيل المحسوبة: {previewFee ?? "—"}
           </Text>
           <Field
+            ref={(node) => {
+              fieldNodes.current.purchases = node;
+            }}
             label="المشتريات (اختياري)"
             error={fieldErrors.purchases}
             onLayout={rememberFieldOffset("purchases")}
           >
             <TextInput
+              ref={(node) => {
+                inputRefs.current.purchases = node;
+              }}
               style={[
                 styles.input,
                 styles.textarea,
@@ -2104,29 +2360,65 @@ function CreateOrderModal({
                 clearFieldError("purchases");
               }}
               multiline
+              blurOnSubmit
+              returnKeyType="next"
+              enterKeyHint="next"
+              submitBehavior="blurAndSubmit"
+              onSubmitEditing={() => focusNext("purchases")}
+              onFocus={() => onFieldFocus(fieldNodes.current.purchases ?? null)}
               textAlignVertical="top"
               textAlign="right"
-              placeholder={"حليب\nخبز\nبيض"}
+              placeholder="حليب · خبز · بيض"
             />
             <Text style={styles.hint}>
-              اختياري — يمكن تركه فارغًا ليضيف الكابتن البنود مع الأسعار
+              اختياري — افصل البنود بـ · ثم اضغط إنتر للحقل التالي. يمكن تركه
+              فارغًا ليضيف الكابتن البنود مع الأسعار
             </Text>
           </Field>
-          <Field label="عنوان جلب المشتريات">
+          <Field
+            ref={(node) => {
+              fieldNodes.current.purchasePlace = node;
+            }}
+            label="عنوان جلب المشتريات"
+          >
             <TextInput
+              ref={(node) => {
+                inputRefs.current.purchasePlace = node;
+              }}
               style={styles.input}
               value={purchasePlace}
               onChangeText={setPurchasePlace}
               placeholder="اختياري"
               textAlign="right"
+              returnKeyType="next"
+              enterKeyHint="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => focusNext("purchasePlace")}
+              onFocus={() =>
+                onFieldFocus(fieldNodes.current.purchasePlace ?? null)
+              }
             />
           </Field>
-          <Field label="ملاحظة داخلية">
+          <Field
+            ref={(node) => {
+              fieldNodes.current.internalNotes = node;
+            }}
+            label="ملاحظة داخلية"
+          >
             <TextInput
+              ref={(node) => {
+                inputRefs.current.internalNotes = node;
+              }}
               style={styles.input}
               value={internalNotes}
               onChangeText={setInternalNotes}
               textAlign="right"
+              returnKeyType="done"
+              enterKeyHint="done"
+              onSubmitEditing={() => focusNext("internalNotes")}
+              onFocus={() =>
+                onFieldFocus(fieldNodes.current.internalNotes ?? null)
+              }
             />
           </Field>
           <Pressable
@@ -2149,19 +2441,22 @@ function CreateOrderModal({
   );
 }
 
-function Field({
-  label,
-  error,
-  onLayout,
-  children,
-}: {
-  label: string;
-  error?: string;
-  onLayout?: (event: LayoutChangeEvent) => void;
-  children: ReactNode;
-}) {
+const Field = forwardRef(function Field(
+  {
+    label,
+    error,
+    onLayout,
+    children,
+  }: {
+    label: string;
+    error?: string;
+    onLayout?: (event: LayoutChangeEvent) => void;
+    children: ReactNode;
+  },
+  ref: Ref<View>,
+) {
   return (
-    <View style={styles.field} onLayout={onLayout}>
+    <View ref={ref} collapsable={false} style={styles.field} onLayout={onLayout}>
       <Text style={styles.fieldLabel}>{label}</Text>
       {children}
       {error ? (
@@ -2171,7 +2466,7 @@ function Field({
       ) : null}
     </View>
   );
-}
+});
 
 function toneStyle(tone: "warm" | "soft" | "ok" | "danger") {
   if (tone === "warm") {
@@ -2412,12 +2707,14 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   boardTabs: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-start",
-    alignContent: "flex-start",
     gap: 8,
     paddingVertical: 4,
+    width: "100%",
+  },
+  boardTabRow: {
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    gap: 8,
     width: "100%",
   },
   boardTab: {

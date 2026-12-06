@@ -24,6 +24,8 @@ export type StaffAccount = {
   phone: string | null;
   status: UserStatus;
   roles: RoleKey[];
+  /** True when this account has stored an Expo push token. */
+  pushReady: boolean;
 };
 
 export type StaffRoleOption = {

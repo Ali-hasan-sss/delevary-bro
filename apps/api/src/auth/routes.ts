@@ -36,7 +36,7 @@ const refreshSchema = z.object({
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(200),
-  newPassword: z.string().min(10).max(200),
+  newPassword: z.string().min(8).max(200),
 });
 
 function meta(req: Request): RequestMeta {
@@ -322,7 +322,7 @@ export function authRouter(auth: AuthService): Router {
    *             required: [currentPassword, newPassword]
    *             properties:
    *               currentPassword: { type: string, format: password }
-   *               newPassword: { type: string, format: password, minLength: 10, maxLength: 200 }
+   *               newPassword: { type: string, format: password, minLength: 8, maxLength: 200 }
    *     responses:
    *       "204":
    *         description: تم التغيير. لا تُعاد كلمة المرور.

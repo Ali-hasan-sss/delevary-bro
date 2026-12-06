@@ -204,6 +204,7 @@ model User {
   auditEvents            AuditEvent[]
   settingsUpdated        CompanySettings[]
   customersCreated       Customer[]               @relation("CustomerCreatedBy")
+  expoPushTokens         ExpoPushToken[]
 
   @@index([status])
   @@map("users")
@@ -364,7 +365,8 @@ model PasswordResetToken {
 model CaptainProfile {
   id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId          String              @unique @map("user_id") @db.Uuid
-  availability      CaptainAvailability @default(UNAVAILABLE)
+  availability      CaptainAvailability @default(AVAILABLE)
+  selfUnavailable   Boolean             @default(false) @map("self_unavailable")
   maxActiveOrders   Int                 @map("max_active_orders")
   notes             String?
   locationLatitude  Decimal?            @map("location_latitude") @db.Decimal(9, 6)
@@ -384,8 +386,38 @@ model CaptainProfile {
   equipmentAssignments  EquipmentAssignment[]
   commissionSettlements CommissionSettlement[]
   fines                 CaptainFine[]
+  purchaseNotices       CaptainPurchaseNotice[]
 
   @@map("captain_profiles")
+}
+
+model ExpoPushToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("expo_push_tokens")
+}
+
+model CaptainPurchaseNotice {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId   String    @map("order_id") @db.Uuid
+  captainId String    @map("captain_id") @db.Uuid
+  seenAt    DateTime? @map("seen_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  captain CaptainProfile @relation(fields: [captainId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, captainId])
+  @@index([captainId, seenAt])
+  @@map("captain_purchase_notices")
 }
 
 model CompanySettings {
@@ -403,6 +435,34 @@ model CompanySettings {
   updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("company_settings")
+}
+
+/// الحد الأدنى لنسخة تطبيق الموظفين. النسخة الأقدم تُوقف حتى التحديث.
+model AppVersionPolicy {
+  id          String   @id @default("default")
+  minVersion  String   @default("0.0.0") @map("min_version") @db.VarChar(32)
+  androidUrl  String   @default("") @map("android_url")
+  iosUrl      String   @default("") @map("ios_url")
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("app_version_policy")
+}
+
+/// ملفات تحديث التطبيق (APK/IPA) مع رقم الإصدار والملاحظات.
+model AppRelease {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform    String   @db.VarChar(16)
+  version     String   @db.VarChar(32)
+  notes       String   @default("")
+  filename    String   @db.VarChar(255)
+  fileSize    Int      @default(0) @map("file_size")
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([platform, createdAt])
+  @@map("app_releases")
 }
 
 model CommissionRule {
@@ -470,6 +530,7 @@ model Order {
   collections           CustomerCollection[]
   custodyMovements      CustodyMovement[]
   journalLines          JournalLine[]
+  purchaseNotices       CaptainPurchaseNotice[]
 
   @@index([status, availableAt])
   @@index([assignedCaptainId, status])

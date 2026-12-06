@@ -1,6 +1,5 @@
 import { normalizePhone } from "@delivery/shared";
 import * as FileSystem from "expo-file-system/legacy";
-import * as IntentLauncher from "expo-intent-launcher";
 import {
   useEffect,
   useRef,
@@ -11,12 +10,19 @@ import {
   ActivityIndicator,
   Linking,
   Modal,
-  Platform,
+  Pressable,
   StyleSheet,
   View,
 } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { InvoiceCard } from "./InvoiceCard";
+import {
+  listWhatsAppTargets,
+  shareWhatsAppImage,
+  shareWhatsAppText,
+  type WhatsAppTarget,
+} from "./modules/whatsapp-share";
+import { theme } from "./theme";
 import { Text } from "./typography";
 
 export type InvoiceShareItem = {
@@ -42,9 +48,6 @@ type ShareJob = {
 
 type ShareRunner = (input: InvoiceShareInput) => Promise<string>;
 
-const FLAG_GRANT_READ_URI_PERMISSION = 1;
-const FLAG_ACTIVITY_NEW_TASK = 268435456;
-
 let shareRunner: ShareRunner | null = null;
 
 export function whatsappPhone(phone: string): string | null {
@@ -64,11 +67,73 @@ export function whatsappPhone(phone: string): string | null {
   return digits;
 }
 
-function greetingText(input: InvoiceShareInput): string {
-  const greetingName = input.customerName?.trim();
-  return greetingName
-    ? `مرحباً ${greetingName}، فاتورة طلبك ${input.code} من DELIVERY BRO`
-    : `مرحباً، فاتورة طلبك ${input.code} من DELIVERY BRO`;
+function money(value: string | null | undefined): string {
+  if (!value || value.trim().length === 0) {
+    return "—";
+  }
+  return `${value} ل.س`;
+}
+
+/** WhatsApp text invoice. Bold is *asterisks*. No staff names. */
+export function invoiceMessage(input: InvoiceShareInput): string {
+  const name = input.customerName?.trim();
+  const lines = [
+    "*DELIVERY BRO*",
+    "🧾 فاتورة طلب توصيل",
+    "",
+    name ? `👋 مرحباً ${name}` : "👋 مرحباً",
+    `📦 رقم الطلب: ${input.code}`,
+    "",
+    "🛒 *البنود*",
+  ];
+  if (input.items.length === 0) {
+    lines.push("لا توجد بنود");
+  } else {
+    input.items.forEach((item, index) => {
+      const description = item.description.trim() || "بند";
+      lines.push(`${index + 1}. ${description}  ·  ${money(item.lineAmount)}`);
+    });
+  }
+  lines.push(
+    "",
+    `🛍️ مجموع المشتريات: ${money(input.purchasesTotal)}`,
+    `🛵 أجرة التوصيل: ${money(input.deliveryFee)}`,
+    `💰 *الإجمالي: ${money(input.customerTotal)}*`,
+    "",
+    "🙏 شكراً لثقتكم بنا",
+    "نتمنى لكم يوماً سعيداً",
+  );
+  return lines.join("\n");
+}
+
+function targetLabel(target: WhatsAppTarget): string {
+  return target === "business" ? "واتساب الأعمال" : "واتساب";
+}
+
+async function openInvoiceText(
+  phone: string,
+  message: string,
+  target: WhatsAppTarget | null,
+): Promise<void> {
+  if (target) {
+    try {
+      await shareWhatsAppText(phone, message, target);
+      return;
+    } catch {
+      // The native share module may be unavailable; open the chat link.
+    }
+  }
+  const encoded = encodeURIComponent(message);
+  const appUrl =
+    target === "business"
+      ? `https://api.whatsapp.com/send?phone=${phone}&text=${encoded}`
+      : `whatsapp://send?phone=${phone}&text=${encoded}`;
+  const webUrl = `https://wa.me/${phone}?text=${encoded}`;
+  try {
+    await Linking.openURL(appUrl);
+  } catch {
+    await Linking.openURL(webUrl);
+  }
 }
 
 function asFileUri(uri: string): string {
@@ -78,119 +143,46 @@ function asFileUri(uri: string): string {
   return `file://${uri}`;
 }
 
-async function openCustomerChat(phone: string, text: string): Promise<void> {
-  const appUrl = `whatsapp://send?phone=${phone}&text=${encodeURIComponent(text)}`;
-  const webUrl = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-  const canOpen = await Linking.canOpenURL(appUrl);
-  await Linking.openURL(canOpen ? appUrl : webUrl);
-}
-
-async function openWhatsAppWithImage(
-  fileUri: string,
-  phone: string,
-): Promise<boolean> {
-  if (Platform.OS !== "android") {
-    return false;
-  }
-
-  const contentUri = await FileSystem.getContentUriAsync(asFileUri(fileUri));
-  const packages = ["com.whatsapp", "com.whatsapp.w4b"];
-  const attempts: {
-    type: string;
-    flags: number;
-    packageName: string;
-    data?: string;
-    extra: Record<string, string>;
-  }[] = [
-    {
-      type: "image/png",
-      flags: FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK,
-      packageName: "",
-      data: contentUri,
-      extra: {
-        "android.intent.extra.STREAM": contentUri,
-        jid: `${phone}@s.whatsapp.net`,
-      },
-    },
-    {
-      type: "image/*",
-      flags: FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK,
-      packageName: "",
-      extra: {
-        "android.intent.extra.STREAM": contentUri,
-        jid: `${phone}@s.whatsapp.net`,
-      },
-    },
-  ];
-
-  for (const packageName of packages) {
-    for (const base of attempts) {
-      try {
-        await IntentLauncher.startActivityAsync("android.intent.action.SEND", {
-          ...base,
-          packageName,
-        });
-        return true;
-      } catch {
-        // try next combination
-      }
-    }
-  }
-  return false;
-}
-
-async function copyImageToClipboard(fileUri: string): Promise<boolean> {
-  try {
-    // Optional in Expo Go — may be unavailable until the package is linked.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Clipboard = require("expo-clipboard") as {
-      setImageAsync?: (base64: string) => Promise<void>;
-    };
-    if (typeof Clipboard.setImageAsync !== "function") {
-      return false;
-    }
-    const base64 = await FileSystem.readAsStringAsync(asFileUri(fileUri), {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    await Clipboard.setImageAsync(base64);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function shareCapturedImage(
   uri: string,
   input: InvoiceShareInput,
+  target: WhatsAppTarget | null,
 ): Promise<string> {
   const phone = whatsappPhone(input.customerPhone);
   if (!phone) {
     throw new Error("رقم هاتف الزبون غير صالح لواتساب");
   }
+  const appName = target ? targetLabel(target) : "واتساب";
 
-  const text = greetingText(input);
-  const filename = `فاتورة-${input.code}.png`;
+  const safeCode = input.code.replace(/[^A-Za-z0-9_-]/g, "") || "order";
+  const filename = `invoice-${safeCode}.png`;
   let fileUri = asFileUri(uri);
   if (FileSystem.cacheDirectory) {
-    const target = `${FileSystem.cacheDirectory}${filename}`;
-    await FileSystem.copyAsync({ from: fileUri, to: target });
-    fileUri = target;
+    const copied = `${FileSystem.cacheDirectory}${filename}`;
+    await FileSystem.copyAsync({ from: fileUri, to: copied });
+    const info = await FileSystem.getInfoAsync(copied);
+    if (!info.exists || info.size === 0) {
+      throw new Error("تعذر إنشاء صورة الفاتورة");
+    }
+    fileUri = copied;
   }
 
-  const openedWithImage = await openWhatsAppWithImage(fileUri, phone);
-  if (openedWithImage) {
-    return "تم فتح محادثة الزبون في واتساب مع صورة الفاتورة";
+  if (target) {
+    try {
+      await shareWhatsAppImage(fileUri, phone, target);
+      return `تم فتح محادثة الزبون في ${appName} مع صورة الفاتورة`;
+    } catch {
+      // The image share is unavailable in this build; send the text invoice.
+    }
   }
-
-  const copied = await copyImageToClipboard(fileUri);
-  await openCustomerChat(phone, text);
-  if (copied) {
-    return "تم فتح محادثة الزبون ونسخ صورة الفاتورة — الصقها في المحادثة";
+  try {
+    await openInvoiceText(phone, invoiceMessage(input), target);
+  } catch {
+    throw new Error(`تعذر فتح ${appName} لإرسال الفاتورة`);
   }
-
-  throw new Error(
-    "تعذر إرفاق صورة الفاتورة بواتساب تلقائياً. تأكد من تثبيت واتساب",
-  );
+  return target
+    ? `تعذر إرفاق الصورة، ففُتحت المحادثة بنص الفاتورة في ${appName}`
+    : "فُتحت المحادثة بنص الفاتورة عبر واتساب المتوفر";
 }
 
 export async function sendInvoiceViaWhatsApp(
@@ -203,10 +195,39 @@ export async function sendInvoiceViaWhatsApp(
 }
 
 /** Mount once under the controller shell to capture invoice images. */
+type TargetChoice = {
+  resolve: (target: WhatsAppTarget) => void;
+  reject: (error: Error) => void;
+};
+
 export function InvoiceShareHost(): ReactElement {
   const [job, setJob] = useState<ShareJob | null>(null);
   const [ready, setReady] = useState(false);
+  const [choice, setChoice] = useState<TargetChoice | null>(null);
   const cardRef = useRef<View>(null);
+  const choiceRef = useRef<
+    ((targets: WhatsAppTarget[]) => Promise<WhatsAppTarget>) | null
+  >(null);
+
+  choiceRef.current = (targets) => {
+    const only = targets[0];
+    if (targets.length === 1 && only) {
+      return Promise.resolve(only);
+    }
+    return new Promise((resolve, reject) => {
+      setChoice({ resolve, reject });
+    });
+  };
+
+  function finishChoice(target: WhatsAppTarget) {
+    choice?.resolve(target);
+    setChoice(null);
+  }
+
+  function cancelChoice() {
+    choice?.reject(new Error("أُلغي إرسال الفاتورة"));
+    setChoice(null);
+  }
 
   useEffect(() => {
     shareRunner = (input) =>
@@ -237,7 +258,23 @@ export function InvoiceShareHost(): ReactElement {
           if (cancelled) {
             return;
           }
-          const note = await shareCapturedImage(uri, job.input);
+          const targets = listWhatsAppTargets();
+          let target: WhatsAppTarget | null = null;
+          if (targets && targets.length === 0) {
+            throw new Error(
+              "لا يوجد واتساب أو واتساب أعمال على هذا الجهاز",
+            );
+          }
+          if (targets && targets.length > 0) {
+            target = (await choiceRef.current?.(targets)) ?? null;
+            if (cancelled || !target) {
+              return;
+            }
+          }
+          if (cancelled) {
+            return;
+          }
+          const note = await shareCapturedImage(uri, job.input, target);
           job.resolve(note);
         } catch (error) {
           job.reject(
@@ -272,10 +309,36 @@ export function InvoiceShareHost(): ReactElement {
             <InvoiceCard input={job.input} />
           </View>
         ) : null}
-        <View style={styles.busy}>
-          <ActivityIndicator color="#ffffff" size="large" />
-          <Text style={styles.overlayText}>جاري تجهيز الفاتورة…</Text>
-        </View>
+        {choice ? (
+          <View style={styles.choiceCard}>
+            <Text style={styles.choiceTitle}>إرسال الفاتورة عبر</Text>
+            <Pressable
+              style={styles.choiceButton}
+              onPress={() => finishChoice("personal")}
+              accessibilityRole="button"
+            >
+              <Text style={styles.choiceButtonText}>واتساب</Text>
+            </Pressable>
+            <Pressable
+              style={styles.choiceButton}
+              onPress={() => finishChoice("business")}
+              accessibilityRole="button"
+            >
+              <Text style={styles.choiceButtonText}>واتساب الأعمال</Text>
+            </Pressable>
+            <Pressable
+              onPress={cancelChoice}
+              accessibilityRole="button"
+            >
+              <Text style={styles.choiceCancel}>إلغاء</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.busy}>
+            <ActivityIndicator color="#ffffff" size="large" />
+            <Text style={styles.overlayText}>جاري تجهيز الفاتورة…</Text>
+          </View>
+        )}
       </View>
     </Modal>
   );
@@ -307,5 +370,40 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 15,
     fontWeight: "700",
+  },
+  choiceCard: {
+    zIndex: 2,
+    width: "100%",
+    maxWidth: 360,
+    gap: 10,
+    padding: 18,
+    borderRadius: 18,
+    backgroundColor: theme.surface,
+  },
+  choiceTitle: {
+    color: theme.text,
+    fontSize: 18,
+    fontWeight: "800",
+    textAlign: "center",
+    marginBottom: 4,
+  },
+  choiceButton: {
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.primary,
+  },
+  choiceButtonText: {
+    color: theme.onPrimary,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  choiceCancel: {
+    color: theme.muted,
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "center",
+    paddingVertical: 8,
   },
 });

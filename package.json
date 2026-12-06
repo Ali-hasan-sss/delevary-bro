@@ -18,6 +18,7 @@
     "dev:api": "pnpm --filter @delivery/api dev",
     "dev:admin": "pnpm --filter @delivery/admin dev",
     "dev:mobile": "pnpm --filter @delivery/mobile start",
+    "build:android": "pnpm --filter @delivery/mobile build:android:win",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

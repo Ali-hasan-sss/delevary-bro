@@ -17,7 +17,9 @@ import { createApp } from "./app.js";
 import { checkDatabase } from "./lib/db.js";
 import { createLogger } from "./lib/logger.js";
 import { createPrismaClient } from "./lib/prisma.js";
+import { dispatchPush } from "./notifications/dispatch.js";
 import { publishOrderEvent, roomsFor } from "./realtime/orders.js";
+import { allowMobileClient } from "./releases/policy.js";
 import { attachRealtime, disconnectSessions } from "./realtime/socket.js";
 
 for (const candidate of [
@@ -83,6 +85,9 @@ const orders = createOrdersService({
     if (realtime.io) {
       publishOrderEvent(realtime.io, event);
     }
+    void dispatchPush(prisma, event).catch((error: unknown) => {
+      logger.error({ err: error }, "push failed");
+    });
   },
   recordPurchaseExpense: (input) => custody.recordPurchaseInTx(input.tx, input),
   reversePurchaseExpense: (input) =>
@@ -105,19 +110,25 @@ const app = createApp({
   equipment,
   finance,
   customers,
+  prisma,
 });
 const server = createServer(app);
-realtime.io = attachRealtime(server, env.corsOrigins, async (token) => {
-  const principal = await auth.authenticate(token);
-  if (!principal) {
-    return null;
-  }
-  return {
-    userId: principal.user.id,
-    sessionId: principal.sessionId,
-    rooms: await roomsFor(prisma, principal.user),
-  };
-});
+realtime.io = attachRealtime(
+  server,
+  env.corsOrigins,
+  async (token) => {
+    const principal = await auth.authenticate(token);
+    if (!principal) {
+      return null;
+    }
+    return {
+      userId: principal.user.id,
+      sessionId: principal.sessionId,
+      rooms: await roomsFor(prisma, principal.user),
+    };
+  },
+  (version, userAgent) => allowMobileClient(prisma, version, userAgent),
+);
 const io = realtime.io;
 
 server.listen(env.PORT, () => {

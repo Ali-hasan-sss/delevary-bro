@@ -405,39 +405,29 @@ export async function sendInvoiceViaWhatsApp(
   }
 
   const blob = await renderInvoiceImage(input);
-  const filename = `فاتورة-${input.code}.png`;
+  const safeCode = input.code.replace(/[^A-Za-z0-9_-]/g, "") || "order";
+  const filename = `invoice-${safeCode}.png`;
   const file = new File([blob], filename, { type: "image/png" });
-  const greetingName = input.customerName?.trim();
-  const text = greetingName
-    ? `مرحباً ${greetingName}، فاتورة طلبك ${input.code} من DELIVERY BRO`
-    : `مرحباً، فاتورة طلبك ${input.code} من DELIVERY BRO`;
 
   const canShareFiles =
     typeof navigator.canShare === "function" &&
     navigator.canShare({ files: [file] });
 
   if (canShareFiles) {
-    await navigator.share({
-      files: [file],
-      title: `فاتورة ${input.code}`,
-      text,
-    });
-    return "تم فتح مشاركة واتساب مع صورة الفاتورة";
-  }
-
-  try {
-    await navigator.clipboard.write([
-      new ClipboardItem({ "image/png": Promise.resolve(blob) }),
-    ]);
-  } catch {
-    // Clipboard image may be blocked; download still covers the flow.
+    try {
+      // The greeting text makes WhatsApp keep the words and drop the image.
+      await navigator.share({ files: [file] });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return "أُلغيت المشاركة";
+      }
+      throw error;
+    }
+    return "تم فتح المشاركة بصورة الفاتورة. اختر واتساب ثم محادثة الزبون";
   }
 
   downloadBlob(blob, filename);
-  window.open(
-    `https://wa.me/${phone}?text=${encodeURIComponent(text)}`,
-    "_blank",
-    "noopener,noreferrer",
+  throw new Error(
+    "هذا المتصفح لا يرسل الصورة إلى واتساب. تم تنزيل الفاتورة، أرفق الملف داخل محادثة الزبون",
   );
-  return "تم تنزيل صورة الفاتورة وفتح واتساب — أرفق الصورة من التنزيلات";
 }

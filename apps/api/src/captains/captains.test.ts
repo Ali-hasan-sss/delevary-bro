@@ -202,6 +202,30 @@ describe("captain profiles and company commission", () => {
     expect(resumed.body.captain.claimBlock).toBe("unavailable");
   });
 
+  it("becomes available when the app opens unless the captain switched off", async () => {
+    const captain = await token("two");
+    const opened = await request(app)
+      .get("/captains/me")
+      .set("authorization", `Bearer ${captain}`);
+    expect(opened.status).toBe(200);
+    expect(opened.body.captain.availability).toBe("AVAILABLE");
+    expect(opened.body.captain.claimBlock).toBeNull();
+
+    const closed = await request(app)
+      .post("/captains/me/availability")
+      .set("authorization", `Bearer ${captain}`)
+      .send({ availability: "UNAVAILABLE" });
+    expect(closed.status).toBe(200);
+    expect(closed.body.captain.availability).toBe("UNAVAILABLE");
+
+    const again = await request(app)
+      .get("/captains/me")
+      .set("authorization", `Bearer ${captain}`);
+    expect(again.status).toBe(200);
+    expect(again.body.captain.availability).toBe("UNAVAILABLE");
+    expect(again.body.captain.claimBlock).toBe("unavailable");
+  });
+
   it("keeps one commission percent for every captain", async () => {
     const admin = await token("admin");
     const before = await request(app)

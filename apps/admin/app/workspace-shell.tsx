@@ -31,10 +31,28 @@ export function WorkspaceShell({
 }) {
   const path = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const pageTitle =
+    path === "/"
+      ? { title: "لوحة التحكم", subtitle: "نظرة عامة على العمليات والإيرادات" }
+      : path.startsWith("/orders")
+        ? { title: "الطلبات", subtitle: "متابعة الطلبات وإسنادها" }
+        : path.startsWith("/map")
+          ? { title: "توزع الكباتن", subtitle: "خريطة مباشرة لمواقع الكباتن" }
+          : path.startsWith("/customers")
+            ? { title: "الزبائن", subtitle: "الحسابات والعناوين والطلبات" }
+            : path.startsWith("/staff") || path.startsWith("/captains")
+              ? { title: "الموظفون", subtitle: "الحسابات والعهدة والحدود" }
+              : path.startsWith("/equipment")
+                ? { title: "المعدات", subtitle: "عهد المعدات وإرجاعها" }
+                : path.startsWith("/finance")
+                  ? { title: "المالية", subtitle: "العمولات والغرامات والتسويات" }
+                  : path.startsWith("/settings")
+                    ? { title: "الإعدادات", subtitle: "أجور التوصيل وعمولة الشركة" }
+                    : { title: "لوحة التحكم", subtitle: "" };
   const [passwordOpen, setPasswordOpen] = useState(false);
   const roles = user.roles.map((role) => ROLE_NAMES[role]).join("، ");
   const links = [
-    { href: "/", label: "مساحة العمل", icon: House },
+    { href: "/", label: "الرئيسية", icon: House },
     ...(user.permissions.includes("orders.read.all")
       ? [{ href: "/orders", label: "الطلبات", icon: ClipboardText }]
       : []),
@@ -133,7 +151,11 @@ export function WorkspaceShell({
           >
             <List size={20} aria-hidden="true" />
           </button>
-          <p className="session-name">{user.displayName}</p>
+          <div className="workspace-title">
+            <h1>{pageTitle.title}</h1>
+            {pageTitle.subtitle ? <p>{pageTitle.subtitle}</p> : null}
+          </div>
+          <p className="session-name workspace-user">{user.displayName}</p>
         </header>
         <main className={wide ? "main main-wide" : "main"}>{children}</main>
       </div>

@@ -8,7 +8,7 @@ import {
   type RoleKey,
   type StaffAccount,
 } from "@delivery/shared";
-import { CaretDown, Plus } from "@phosphor-icons/react";
+import { Bell, CaretDown, Plus } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -166,6 +166,14 @@ export function PeopleBoard({
                         >
                           {account.displayName}
                         </Link>
+                        {account.pushReady ? (
+                          <Bell
+                            className="staff-push"
+                            size={18}
+                            weight="fill"
+                            aria-label="يستقبل الإشعارات"
+                          />
+                        ) : null}
                       </p>
                       <p className="meta">
                         {account.phone ? (
@@ -502,10 +510,10 @@ function AccountForm({
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    if (!displayName.trim() || (mode === "create" && password.length < 10)) {
+    if (!displayName.trim() || (mode === "create" && password.length < 8)) {
       setError(
         mode === "create"
-          ? "أدخل الاسم الظاهر وكلمة مرور من 10 أحرف على الأقل"
+          ? "أدخل الاسم الظاهر وكلمة مرور من 8 أحرف على الأقل"
           : "أدخل الاسم الظاهر",
       );
       return;
@@ -634,8 +642,8 @@ function PasswordResetForm({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (password.length < 10) {
-      setError("كلمة المرور 10 أحرف على الأقل");
+    if (password.length < 8) {
+      setError("كلمة المرور 8 أحرف على الأقل");
       return;
     }
     setPending(true);

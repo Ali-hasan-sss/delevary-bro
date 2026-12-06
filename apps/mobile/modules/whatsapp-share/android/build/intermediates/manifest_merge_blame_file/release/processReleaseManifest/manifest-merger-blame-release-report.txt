@@ -1,0 +1,48 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.whatsappshare" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+6
+7    <queries>
+7-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:2:3-17:13
+8        <package android:name="com.whatsapp" />
+8-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:3:5-44
+8-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:3:14-41
+9        <package android:name="com.whatsapp.w4b" />
+9-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:4:5-48
+9-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:4:14-45
+10
+11        <intent>
+11-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:5:5-8:14
+12            <action android:name="android.intent.action.SEND" />
+12-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:6:7-59
+12-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:6:15-56
+13
+14            <data android:mimeType="image/png" />
+14-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:7-44
+14-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:13-41
+15        </intent>
+16        <intent>
+16-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:9:5-12:14
+17            <action android:name="android.intent.action.SEND" />
+17-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:6:7-59
+17-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:6:15-56
+18
+19            <data android:mimeType="text/plain" />
+19-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:7-44
+19-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:13-41
+20        </intent>
+21        <intent>
+21-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:13:5-16:14
+22            <action android:name="android.intent.action.VIEW" />
+22-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:14:7-59
+22-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:14:15-56
+23
+24            <data android:scheme="whatsapp" />
+24-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:7-44
+24-->D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:15:13-38
+25        </intent>
+26    </queries>
+27
+28</manifest>

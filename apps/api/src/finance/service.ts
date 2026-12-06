@@ -539,5 +539,162 @@ export function createFinanceService(deps: { prisma: PrismaClient }) {
 
       return settlement;
     },
+
+    async dashboard() {
+      const today = ymdInDamascus(new Date());
+      const days = Array.from({ length: 7 }, (_, index) =>
+        addDamascusDays(today, index - 6),
+      );
+      const from = damascusStart(days[0] ?? today);
+      const to = damascusStart(addDamascusDays(today, 1));
+      const monthFrom = damascusStart(`${today.slice(0, 7)}-01`);
+      const [completed, fines, dueOrders, dueFines, activeCaptains, totalCaptains, activeOrders] =
+        await Promise.all([
+          deps.prisma.orderStatusChange.groupBy({
+            by: ["orderId"],
+            where: { toStatus: "COMPLETED", createdAt: { gte: from, lt: to } },
+            _min: { createdAt: true },
+          }),
+          deps.prisma.captainFine.findMany({
+            where: {
+              createdAt: { gte: from < monthFrom ? from : monthFrom, lt: to },
+            },
+            select: { amount: true, createdAt: true, settledAt: true },
+          }),
+          deps.prisma.order.findMany({
+            where: {
+              status: "COMPLETED",
+              commissionSettledAt: null,
+              currentSnapshot: { is: { commissionAmount: { gt: 0 } } },
+            },
+            select: {
+              currentSnapshot: { select: { commissionAmount: true } },
+            },
+          }),
+          deps.prisma.captainFine.aggregate({
+            where: { settledAt: null },
+            _sum: { amount: true },
+          }),
+          deps.prisma.captainProfile.count({
+            where: { availability: "AVAILABLE", user: { status: "ACTIVE" } },
+          }),
+          deps.prisma.captainProfile.count({
+            where: { user: { status: "ACTIVE" } },
+          }),
+          deps.prisma.order.count({
+            where: { status: { in: ["ASSIGNED", "ON_THE_WAY", "DELIVERED"] } },
+          }),
+        ]);
+      const snapshots = completed.length
+        ? await deps.prisma.order.findMany({
+            where: { id: { in: completed.map((row) => row.orderId) } },
+            select: {
+              id: true,
+              currentSnapshot: { select: { commissionAmount: true } },
+            },
+          })
+        : [];
+      const commissionByOrder = new Map(
+        snapshots.map((order) => [
+          order.id,
+          order.currentSnapshot
+            ? BigInt(pounds(order.currentSnapshot.commissionAmount))
+            : 0n,
+        ]),
+      );
+      const commissionByDay = new Map<string, bigint>();
+      let commissionToday = 0n;
+      let commissionMonth = 0n;
+      let completedToday = 0;
+      let completedMonth = 0;
+      for (const row of completed) {
+        const at = row._min.createdAt;
+        if (!at) {
+          continue;
+        }
+        const day = ymdInDamascus(at);
+        const amount = commissionByOrder.get(row.orderId) ?? 0n;
+        commissionByDay.set(day, (commissionByDay.get(day) ?? 0n) + amount);
+        if (day === today) {
+          commissionToday += amount;
+          completedToday += 1;
+        }
+        if (day >= `${today.slice(0, 7)}-01`) {
+          commissionMonth += amount;
+          completedMonth += 1;
+        }
+      }
+      const finesByDay = new Map<string, bigint>();
+      let finesToday = 0n;
+      let finesMonth = 0n;
+      let finesTotal = 0n;
+      for (const fine of fines) {
+        const amount = BigInt(pounds(fine.amount));
+        const day = ymdInDamascus(fine.createdAt);
+        if (day >= `${today.slice(0, 7)}-01`) {
+          finesMonth += amount;
+        }
+        finesByDay.set(day, (finesByDay.get(day) ?? 0n) + amount);
+        if (day === today) {
+          finesToday += amount;
+        }
+      }
+      const allFines = await deps.prisma.captainFine.aggregate({
+        _sum: { amount: true },
+      });
+      finesTotal = BigInt(pounds(allFines._sum.amount ?? 0));
+      let dueCommission = 0n;
+      for (const order of dueOrders) {
+        if (order.currentSnapshot) {
+          dueCommission += BigInt(pounds(order.currentSnapshot.commissionAmount));
+        }
+      }
+      const dueFineAmount = BigInt(pounds(dueFines._sum.amount ?? 0));
+      return {
+        today,
+        revenueToday: (commissionToday + finesToday).toString(),
+        commissionToday: commissionToday.toString(),
+        finesToday: finesToday.toString(),
+        completedOrdersToday: completedToday,
+        revenueMonth: (commissionMonth + finesMonth).toString(),
+        commissionMonth: commissionMonth.toString(),
+        finesMonth: finesMonth.toString(),
+        completedOrdersMonth: completedMonth,
+        dueCommission: (dueCommission + dueFineAmount).toString(),
+        fineAmount: finesTotal.toString(),
+        activeCaptains,
+        totalCaptains,
+        activeOrders,
+        revenueWeek: days.map((day) => ({
+          date: day,
+          commissions: (commissionByDay.get(day) ?? 0n).toString(),
+          fines: (finesByDay.get(day) ?? 0n).toString(),
+          revenue: (
+            (commissionByDay.get(day) ?? 0n) + (finesByDay.get(day) ?? 0n)
+          ).toString(),
+        })),
+      };
+    },
   };
+}
+
+const DAMASCUS = "Asia/Damascus";
+
+function ymdInDamascus(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: DAMASCUS,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function addDamascusDays(ymd: string, days: number): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  const next = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days));
+  return next.toISOString().slice(0, 10);
+}
+
+function damascusStart(ymd: string): Date {
+  return new Date(`${ymd}T00:00:00+03:00`);
 }

@@ -30,6 +30,16 @@ export function peekSession(): Session | null {
   return memorySession;
 }
 
+export function appVersion(): string {
+  return Constants.expoConfig?.version?.trim() || "0.0.0";
+}
+
+export function appRequestHeaders(extra?: HeadersInit): Headers {
+  const headers = new Headers(extra);
+  headers.set("x-app-version", appVersion());
+  return headers;
+}
+
 export function apiUrl(): string {
   if (!__DEV__) {
     return CONFIGURED_API_URL;
@@ -119,7 +129,7 @@ async function requestRotation(refreshToken: string): Promise<RotateResult> {
   try {
     response = await fetch(`${apiUrl()}/auth/refresh`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: appRequestHeaders({ "content-type": "application/json" }),
       body: JSON.stringify({ refreshToken }),
     });
   } catch {
@@ -155,7 +165,7 @@ export async function endSession(session: Session): Promise<void> {
   }
   await fetch(`${apiUrl()}/auth/logout`, {
     method: "POST",
-    headers: { authorization: `Bearer ${access}` },
+    headers: appRequestHeaders({ authorization: `Bearer ${access}` }),
   }).catch(() => undefined);
   await clearSession();
 }

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ACCESS_COOKIE, apiUrl, readUser } from "../../lib/session";
 import { WorkspaceShell } from "../workspace-shell";
+import { AppReleasesBoard } from "./app-releases-board";
 import { SettingsForm } from "./settings-form";
 
 export const dynamic = "force-dynamic";
@@ -63,12 +64,17 @@ export default async function SettingsPage() {
       ) : settings === null ? (
         <p className="meta">تعذر تحميل الإعدادات</p>
       ) : (
-        <SettingsForm
-          commissionPercent={settings.commissionPercent}
-          orderBaseFee={settings.orderBaseFee}
-          stopFee={settings.stopFee}
-          canManage={user.permissions.includes("settings.manage")}
-        />
+        <>
+          <SettingsForm
+            commissionPercent={settings.commissionPercent}
+            orderBaseFee={settings.orderBaseFee}
+            stopFee={settings.stopFee}
+            canManage={user.permissions.includes("settings.manage")}
+          />
+          <AppReleasesBoard
+            canManage={user.permissions.includes("settings.manage")}
+          />
+        </>
       )}
     </WorkspaceShell>
   );

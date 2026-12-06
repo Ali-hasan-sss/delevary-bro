@@ -1,0 +1,46 @@
+-- Merging decision tree log ---
+manifest
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:1:1-18:12
+INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:1:1-18:12
+	package
+		INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:1:11-69
+queries
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:2:3-17:13
+package#com.whatsapp
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:3:5-44
+	android:name
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:3:14-41
+package#com.whatsapp.w4b
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:4:5-48
+	android:name
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:4:14-45
+intent#action:name:android.intent.action.SEND+data:mimeType:image/png
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:5:5-8:14
+action#android.intent.action.SEND
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:6:7-59
+	android:name
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:6:15-56
+data
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:7-44
+	android:scheme
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:15:13-38
+	android:mimeType
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:7:13-41
+intent#action:name:android.intent.action.SEND+data:mimeType:text/plain
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:9:5-12:14
+intent#action:name:android.intent.action.VIEW+data:scheme:whatsapp
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:13:5-16:14
+action#android.intent.action.VIEW
+ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:14:7-59
+	android:name
+		ADDED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml:14:15-56
+uses-sdk
+INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml
+INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\AndroidManifest.xml

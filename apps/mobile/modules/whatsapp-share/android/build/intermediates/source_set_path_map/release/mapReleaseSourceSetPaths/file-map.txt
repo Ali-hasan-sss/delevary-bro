@@ -1,0 +1,13 @@
+expo.modules.whatsappshare.whatsapp-share-core-runtime-2.2.0-0 C:\Users\pc\.gradle\caches\8.14.3\transforms\3480c557a61b7a066d5a608583d55c08\transformed\core-runtime-2.2.0\res
+expo.modules.whatsappshare.whatsapp-share-startup-runtime-1.1.1-1 C:\Users\pc\.gradle\caches\8.14.3\transforms\79a8ff8280cb74930283b73fdd7c6b3a\transformed\startup-runtime-1.1.1\res
+expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2 C:\Users\pc\.gradle\caches\8.14.3\transforms\936579c3029b54563f9582c4efedaea8\transformed\core-1.13.1\res
+expo.modules.whatsappshare.whatsapp-share-lifecycle-runtime-2.6.2-3 C:\Users\pc\.gradle\caches\8.14.3\transforms\d4702cbd50563e16f67bae5760e6bd0f\transformed\lifecycle-runtime-2.6.2\res
+expo.modules.whatsappshare.whatsapp-share-profileinstaller-1.3.0-4 C:\Users\pc\.gradle\caches\8.14.3\transforms\e22453515c047166cd0c48cece1dff95\transformed\profileinstaller-1.3.0\res
+expo.modules.whatsappshare.whatsapp-share-annotation-experimental-1.4.0-5 C:\Users\pc\.gradle\caches\8.14.3\transforms\ee1b7bba2970abb36fbf449fbc19b658\transformed\annotation-experimental-1.4.0\res
+expo.modules.whatsappshare.whatsapp-share-pngs-6 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\build\generated\res\pngs\release
+expo.modules.whatsappshare.whatsapp-share-resValues-7 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\build\generated\res\resValues\release
+expo.modules.whatsappshare.whatsapp-share-mergeReleaseResources-8 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\build\intermediates\incremental\release\mergeReleaseResources\merged.dir
+expo.modules.whatsappshare.whatsapp-share-mergeReleaseResources-9 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\build\intermediates\incremental\release\mergeReleaseResources\stripped.dir
+expo.modules.whatsappshare.whatsapp-share-release-10 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\build\intermediates\merged_res\release\mergeReleaseResources
+expo.modules.whatsappshare.whatsapp-share-main-11 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\main\res
+expo.modules.whatsappshare.whatsapp-share-release-12 D:\work\delevary bro\apps\mobile\modules\whatsapp-share\android\src\release\res

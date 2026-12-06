@@ -1,4 +1,5 @@
 import {
+  apiRequestHeaders,
   apiUrl,
   peekSession,
   rotate,
@@ -6,7 +7,7 @@ import {
 } from "./session";
 
 function withToken(init: RequestInit, token: string): RequestInit {
-  const headers = new Headers(init.headers);
+  const headers = appRequestHeaders(init.headers);
   headers.set("authorization", `Bearer ${token}`);
   return { ...init, headers };
 }

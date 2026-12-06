@@ -11,6 +11,7 @@ export function attachRealtime(
   server: HttpServer,
   origins: string[],
   authenticate: (token: string | undefined) => Promise<SocketIdentity | null>,
+  allowAppVersion?: (version: string | undefined, userAgent: string) => Promise<boolean>,
 ): Server {
   const io = new Server(server, {
     cors: { origin: origins },
@@ -29,6 +30,21 @@ export function attachRealtime(
       if (!identity) {
         next(new Error("unauthorized"));
         return;
+      }
+      if (allowAppVersion) {
+        const versionRaw =
+          raw &&
+          typeof raw === "object" &&
+          "appVersion" in raw &&
+          typeof raw.appVersion === "string"
+            ? raw.appVersion
+            : undefined;
+        const userAgent = socket.handshake.headers["user-agent"] ?? "";
+        const allowed = await allowAppVersion(versionRaw, userAgent);
+        if (!allowed) {
+          next(new Error("app_update_required"));
+          return;
+        }
       }
       socket.data.userId = identity.userId;
       socket.data.sessionId = identity.sessionId;

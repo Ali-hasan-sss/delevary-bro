@@ -107,7 +107,11 @@ export function orderStatus(code: OrderError["code"]): number {
 }
 
 export type OrderEvent =
-  | { type: "order.available.upserted"; preview: OrderPreview }
+  | {
+      type: "order.available.upserted";
+      preview: OrderPreview;
+      announce?: boolean;
+    }
   | { type: "order.available.removed"; orderId: string }
   | {
       type: "order.assigned";
@@ -700,6 +704,7 @@ export function createOrdersService(deps: {
       const detail = await requireDetail(orderId);
       publish({
         type: "order.available.upserted",
+        announce: true,
         preview: {
           orderId: detail.id,
           code: detail.code,
@@ -1607,6 +1612,7 @@ export function createOrdersService(deps: {
       });
       publish({
         type: "order.available.upserted",
+        announce: true,
         preview: {
           orderId: detail.id,
           code: detail.code,

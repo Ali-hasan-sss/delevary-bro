@@ -49,6 +49,7 @@ export default async function StaffPage({
           phone: captain.phone,
           status: captain.status,
           roles: ["CAPTAIN"],
+          pushReady: false,
         }))
       : [];
   const accounts = listed?.items ?? captainAccounts;

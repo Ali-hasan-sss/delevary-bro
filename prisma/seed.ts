@@ -190,7 +190,7 @@ async function seedDevelopmentStaff(
         create: {
           userId: user.id,
           maxActiveOrders: 3,
-          availability: "UNAVAILABLE",
+          availability: "AVAILABLE",
         },
         update: {},
       });

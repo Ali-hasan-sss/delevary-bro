@@ -96,7 +96,7 @@ const definition = {
       },
       StaffAccount: {
         type: "object",
-        required: ["id", "username", "displayName", "status", "roles"],
+        required: ["id", "username", "displayName", "status", "roles", "pushReady"],
         properties: {
           id: { type: "string", format: "uuid" },
           username: { type: "string" },
@@ -110,6 +110,7 @@ const definition = {
             type: "array",
             items: { type: "string", enum: ["ADMIN", "CONTROLLER", "CAPTAIN"] },
           },
+          pushReady: { type: "boolean" },
         },
       },
       CaptainProfile: {

@@ -263,6 +263,18 @@ export function createCaptainsService(options: {
       if (!row) {
         throw new CaptainError("not_found", "لا يوجد ملف كابتن");
       }
+      if (
+        row.user.status === "ACTIVE" &&
+        !row.selfUnavailable &&
+        row.availability !== "AVAILABLE"
+      ) {
+        const opened = await options.prisma.captainProfile.update({
+          where: { id: row.id },
+          data: { availability: "AVAILABLE" },
+          include: profileInclude,
+        });
+        return present(opened);
+      }
       return present(row);
     },
 
@@ -309,7 +321,11 @@ export function createCaptainsService(options: {
         }
         const row = await tx.captainProfile.update({
           where: { id: captainId },
-          data: { availability: input.availability, notes: input.notes },
+          data: {
+            availability: input.availability,
+            selfUnavailable: input.availability === "UNAVAILABLE",
+            notes: input.notes,
+          },
           include: profileInclude,
         });
         await tx.auditEvent.create({
@@ -368,7 +384,10 @@ export function createCaptainsService(options: {
         }
         const row = await tx.captainProfile.update({
           where: { id: current.id },
-          data: { availability },
+          data: {
+            availability,
+            selfUnavailable: availability === "UNAVAILABLE",
+          },
           include: profileInclude,
         });
         await tx.auditEvent.create({

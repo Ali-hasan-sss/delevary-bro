@@ -33,14 +33,14 @@ const limitSchema = z.number().int().min(1).max(100);
 
 const createSchema = z.object({
   displayName: z.string().trim().min(1).max(160),
-  password: z.string().min(10).max(200),
+  password: z.string().min(8).max(200),
   role: z.enum(ROLE_KEYS),
   phone: phoneSchema,
   maxActiveOrders: limitSchema.optional(),
 });
 
 const resetSchema = z.object({
-  password: z.string().min(10).max(200),
+  password: z.string().min(8).max(200),
 });
 
 const updateSchema = z.object({
@@ -236,7 +236,7 @@ export function staffRouter(auth: AuthService, staff: StaffService): Router {
    *             required: [displayName, password, role, phone]
    *             properties:
    *               displayName: { type: string }
-   *               password: { type: string, format: password, minLength: 10 }
+   *               password: { type: string, format: password, minLength: 8 }
    *               role: { type: string, enum: [ADMIN, CONTROLLER, CAPTAIN] }
    *               phone: { type: string, example: "0991000099" }
    *               maxActiveOrders: { type: integer, minimum: 1, maximum: 100, default: 3 }
@@ -378,7 +378,7 @@ export function staffRouter(auth: AuthService, staff: StaffService): Router {
    *             type: object
    *             required: [password]
    *             properties:
-   *               password: { type: string, format: password, minLength: 10 }
+   *               password: { type: string, format: password, minLength: 8 }
    *     responses:
    *       "204":
    *         description: تم التعيين. لا تُعاد كلمة المرور.

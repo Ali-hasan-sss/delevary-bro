@@ -1,0 +1,22 @@
+[
+    {
+        "merged": "expo.modules.whatsappshare.whatsapp-share-release-9:/layout/ime_secondary_split_test_activity.xml",
+        "source": "expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2:/layout/ime_secondary_split_test_activity.xml"
+    },
+    {
+        "merged": "expo.modules.whatsappshare.whatsapp-share-release-9:/layout/ime_base_split_test_activity.xml",
+        "source": "expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2:/layout/ime_base_split_test_activity.xml"
+    },
+    {
+        "merged": "expo.modules.whatsappshare.whatsapp-share-release-9:/layout/notification_template_part_time.xml",
+        "source": "expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2:/layout/notification_template_part_time.xml"
+    },
+    {
+        "merged": "expo.modules.whatsappshare.whatsapp-share-release-9:/layout/custom_dialog.xml",
+        "source": "expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2:/layout/custom_dialog.xml"
+    },
+    {
+        "merged": "expo.modules.whatsappshare.whatsapp-share-release-9:/layout/notification_template_part_chronometer.xml",
+        "source": "expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2:/layout/notification_template_part_chronometer.xml"
+    }
+]

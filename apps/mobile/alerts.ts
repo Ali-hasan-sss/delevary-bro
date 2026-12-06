@@ -13,6 +13,7 @@ const SOURCES: Record<AlertKind, number> = {
 };
 
 let modeReady: Promise<void> | null = null;
+let purchaseRinging = false;
 let activePlayer: {
   remove: () => void;
   pause: () => void;
@@ -58,31 +59,50 @@ function releaseActive(): void {
 }
 
 async function playAlert(kind: AlertKind): Promise<void> {
+  if (purchaseRinging) {
+    return;
+  }
   await ensureAudioMode();
   releaseActive();
   const player = createAudioPlayer(SOURCES[kind]);
   activePlayer = player;
-  const isPurchase = kind === "purchaseRing";
   player.volume = 1;
-  player.loop = isPurchase;
+  player.loop = false;
   player.play();
-  if (isPurchase) {
-    Vibration.vibrate([0, 500, 180, 500, 180, 700, 220, 500, 180, 700], false);
-  }
-  const ttl = isPurchase ? 12000 : 3500;
   setTimeout(() => {
     if (activePlayer === player) {
       releaseActive();
     }
-  }, ttl);
+  }, 3500);
+}
+
+export function startPurchaseRing(): void {
+  if (purchaseRinging) {
+    return;
+  }
+  purchaseRinging = true;
+  void (async () => {
+    await ensureAudioMode();
+    releaseActive();
+    if (!purchaseRinging) {
+      return;
+    }
+    const player = createAudioPlayer(SOURCES.purchaseRing);
+    activePlayer = player;
+    player.volume = 1;
+    player.loop = true;
+    player.play();
+    Vibration.vibrate([0, 500, 180, 500, 180, 700], true);
+  })();
+}
+
+export function stopPurchaseRing(): void {
+  purchaseRinging = false;
+  releaseActive();
 }
 
 export function playNewOrderAlert(): void {
   void playAlert("newOrder");
-}
-
-export function playPurchaseRingAlert(): void {
-  void playAlert("purchaseRing");
 }
 
 export function playInvoiceAlert(): void {

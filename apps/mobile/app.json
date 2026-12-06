@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Delivery",
+    "name": "Delevary Bro",
     "slug": "delivery-bro",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -20,6 +20,8 @@
     },
     "android": {
       "package": "com.deliverybro.mobile",
+      "versionCode": 3,
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
@@ -30,6 +32,36 @@
       "favicon": "./assets/icon.png"
     },
       "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 24,
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "buildToolsVersion": "36.0.0",
+            "useLegacyPackaging": true,
+            "usesCleartextTraffic": false,
+            "manifestQueries": {
+              "package": ["com.whatsapp", "com.whatsapp.w4b"],
+              "intent": [
+                {
+                  "action": "android.intent.action.SEND",
+                  "data": { "mimeType": "image/png" }
+                },
+                {
+                  "action": "android.intent.action.SEND",
+                  "data": { "mimeType": "text/plain" }
+                },
+                {
+                  "action": "android.intent.action.VIEW",
+                  "data": { "scheme": "whatsapp" }
+                }
+              ]
+            }
+          }
+        }
+      ],
       [
         "expo-location",
         {
@@ -44,6 +76,7 @@
         }
       ],
       "expo-audio",
+      "expo-notifications",
       [
         "expo-localization",
         {

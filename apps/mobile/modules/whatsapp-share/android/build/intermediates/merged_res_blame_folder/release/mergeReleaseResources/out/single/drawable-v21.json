@@ -1,0 +1,6 @@
+[
+    {
+        "merged": "expo.modules.whatsappshare.whatsapp-share-release-9:/drawable-v21/notification_action_background.xml",
+        "source": "expo.modules.whatsappshare.whatsapp-share-core-1.13.1-2:/drawable-v21/notification_action_background.xml"
+    }
+]

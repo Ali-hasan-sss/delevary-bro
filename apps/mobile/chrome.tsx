@@ -14,6 +14,7 @@ import {
   type PageMeta,
 } from "@delivery/shared";
 import { Ionicons } from "@expo/vector-icons";
+import { ManualUpdateModal } from "./app-update";
 import Constants from "expo-constants";
 import {
   createContext,
@@ -495,8 +496,8 @@ function ProfilePage({
       setError("أدخل كلمة المرور الحالية");
       return;
     }
-    if (newPassword.length < 10) {
-      setError("كلمة المرور الجديدة من 10 أحرف على الأقل");
+    if (newPassword.length < 8) {
+      setError("كلمة المرور الجديدة من 8 أحرف على الأقل");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -2097,8 +2098,10 @@ function Sidebar({
   onLogout: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const [updateOpen, setUpdateOpen] = useState(false);
 
   return (
+    <>
     <Modal
       visible={visible}
       animationType="fade"
@@ -2203,7 +2206,7 @@ function Sidebar({
                 <View style={styles.navIcon}>
                   <Ionicons name="map-outline" size={20} color={theme.primary} />
                 </View>
-                <Text style={styles.navLabel}>الخريطة</Text>
+                <Text style={styles.navLabel}>توزع الكباتن</Text>
                 <Ionicons name="chevron-back" size={18} color={theme.muted} />
               </Pressable>
             ) : null}
@@ -2248,6 +2251,26 @@ function Sidebar({
           <View style={styles.sidebarFooter}>
             <Pressable
               style={({ pressed }) => [
+                styles.navItem,
+                pressed ? styles.pressed : null,
+              ]}
+              onPress={() => {
+                onClose();
+                setUpdateOpen(true);
+              }}
+              accessibilityRole="button"
+            >
+              <View style={styles.navIcon}>
+                <Ionicons
+                  name="cloud-download-outline"
+                  size={20}
+                  color={theme.primary}
+                />
+              </View>
+              <Text style={styles.navLabel}>التحقق من التحديث</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [
                 styles.logoutButton,
                 pressed ? styles.pressed : null,
               ]}
@@ -2264,6 +2287,10 @@ function Sidebar({
         </View>
       </RtlHost>
     </Modal>
+    {updateOpen ? (
+      <ManualUpdateModal onClose={() => setUpdateOpen(false)} />
+    ) : null}
+    </>
   );
 }
 

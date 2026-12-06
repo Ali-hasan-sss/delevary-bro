@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { io } from "socket.io-client";
 import type { CaptainMapPin, OrderListItem } from "@delivery/shared";
 import { apiFetch } from "./api";
-import { apiUrl, type Session } from "./session";
+import { captainMapDocument } from "./captain-map-document";
+import { apiUrl, appVersion, type Session } from "./session";
 import { RtlHost } from "./rtl";
 import { theme } from "./theme";
+import { Text, TextInput } from "./typography";
 
 const FRESH_MS = 90_000;
 
@@ -17,164 +19,6 @@ function freshPins(pins: CaptainMapPin[]): CaptainMapPin[] {
     return Number.isFinite(at) && now - at <= FRESH_MS;
   });
 }
-import { Text } from "./typography";
-
-const MAP_HTML = `<!DOCTYPE html>
-<html lang="ar">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<style>
-  html, body, #map { margin: 0; height: 100%; background: #e7e5e4; }
-  .leaflet-control-attribution { font-size: 10px; }
-  .captain-pin-wrap { background: transparent; border: 0; }
-  .captain-pin {
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    padding: 0 10px;
-    border: 2px solid #fff;
-    border-radius: 999px;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
-    white-space: nowrap;
-    box-shadow: 0 1px 4px rgba(0,0,0,.35);
-  }
-  #card {
-    position: absolute;
-    z-index: 600;
-    width: 180px;
-    transform: translate(-50%, calc(-100% - 26px));
-    background: #fff;
-    border-radius: 12px;
-    padding: 10px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.16);
-    font-family: sans-serif;
-  }
-  #card[hidden] { display: none; }
-  #card strong { display: block; font-size: 14px; }
-  #card p { margin: 4px 0; color: #64748b; font-size: 12px; }
-  #card button {
-    width: 100%;
-    height: 34px;
-    border: 0;
-    border-radius: 8px;
-    background: #C2410C;
-    color: #fff;
-    font-weight: 700;
-  }
-</style>
-</head>
-<body>
-<div id="map"></div>
-<div id="card" hidden>
-  <strong data-name></strong>
-  <p data-meta></p>
-  <button type="button" id="assign">إسناد طلب</button>
-</div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-  const queued = [];
-  let map = null;
-  let layer = null;
-  let pinsNow = [];
-  let focusId = null;
-  let fitted = false;
-  function colorOf(pin) {
-    if (pin.activeOrderCount > 0) return "#C2410C";
-    return pin.availability === "AVAILABLE" ? "#15803D" : "#64748B";
-  }
-  function post(payload) {
-    if (window.ReactNativeWebView) {
-      window.ReactNativeWebView.postMessage(JSON.stringify(payload));
-    }
-  }
-  function placeCard() {
-    const card = document.getElementById("card");
-    const pin = pinsNow.find((item) => item.id === focusId);
-    if (!card || !map || !pin) {
-      if (card) card.hidden = true;
-      return;
-    }
-    const point = map.latLngToContainerPoint([pin.latitude, pin.longitude]);
-    card.hidden = false;
-    card.style.left = point.x + "px";
-    card.style.top = point.y + "px";
-    card.querySelector("[data-name]").textContent = pin.displayName || "كابتن";
-    const state = pin.availability === "AVAILABLE" ? "متاح" : "غير متاح";
-    card.querySelector("[data-meta]").textContent =
-      state + " · طلبات جارية " + pin.activeOrderCount;
-  }
-  function draw(pins) {
-    if (!map || !window.L) return;
-    pinsNow = pins || [];
-    if (layer) layer.remove();
-    layer = L.layerGroup().addTo(map);
-    const bounds = [];
-    for (const pin of pinsNow) {
-      const name = String(pin.displayName || "كابتن").trim();
-      const safe = name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const width = Math.max(84, Math.min(220, name.length * 13 + 28));
-      const height = 36;
-      const marker = L.marker([pin.latitude, pin.longitude], {
-        icon: L.divIcon({
-          className: "captain-pin-wrap",
-          html: '<div class="captain-pin" style="background:' + colorOf(pin) + '">' + safe + "</div>",
-          iconSize: [width, height],
-          iconAnchor: [width / 2, height / 2]
-        }),
-        keyboard: false
-      });
-      marker.on("click", () => {
-        focusId = pin.id;
-        map.flyTo([pin.latitude, pin.longitude], 16);
-        placeCard();
-        post({ type: "select", id: pin.id });
-      });
-      marker.addTo(layer);
-      bounds.push([pin.latitude, pin.longitude]);
-    }
-    if (!fitted && bounds.length > 0) {
-      fitted = true;
-      if (bounds.length === 1) map.setView(bounds[0], 16);
-      else map.fitBounds(bounds, { padding: [28, 28] });
-    }
-    placeCard();
-  }
-  window.focusCaptain = function (id) {
-    const pin = pinsNow.find((item) => item.id === id);
-    if (!pin || !map) return;
-    focusId = id;
-    map.flyTo([pin.latitude, pin.longitude], 16);
-    placeCard();
-  };
-  window.setPins = function (pins) {
-    if (!map) {
-      queued.splice(0, queued.length, ...(pins || []));
-      return;
-    }
-    draw(pins || []);
-  };
-  document.getElementById("assign").addEventListener("click", () => {
-    if (focusId) post({ type: "assign", id: focusId });
-  });
-  if (window.L) {
-    map = L.map("map", { zoomControl: true }).setView([33.5138, 36.2765], 12);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap"
-    }).addTo(map);
-    map.on("move zoom", placeCard);
-    if (queued.length) draw(queued);
-  }
-</script>
-</body>
-</html>`;
 
 export function CaptainMapPage({
   session,
@@ -192,6 +36,7 @@ export function CaptainMapPage({
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [assignError, setAssignError] = useState("");
   const [assignPending, setAssignPending] = useState(false);
+  const [query, setQuery] = useState("");
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
@@ -230,7 +75,7 @@ export function CaptainMapPage({
       void load();
     }, 60_000);
     const socket = io(apiUrl(), {
-      auth: { token: session.accessToken },
+      auth: { token: session.accessToken, appVersion: appVersion() },
       reconnection: true,
     });
     socket.on("captain.location", (pin: CaptainMapPin) => {
@@ -259,6 +104,29 @@ export function CaptainMapPage({
 
   const active = pins.filter((pin) => pin.availability === "AVAILABLE");
   const focused = pins.find((pin) => pin.id === focusId) ?? null;
+  const needle = query.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (!needle) {
+      return [];
+    }
+    const digits = needle.replace(/\s/g, "");
+    return pins.filter((pin) => {
+      const name = pin.displayName.trim().toLowerCase();
+      const phone = (pin.phone ?? "").replace(/\s/g, "");
+      return name.includes(needle) || (digits.length > 0 && phone.includes(digits));
+    });
+  }, [needle, pins]);
+  const matchId = matches[0]?.id ?? null;
+
+  useEffect(() => {
+    if (!ready || !needle || !matchId) {
+      return;
+    }
+    setFocusId(matchId);
+    webRef.current?.injectJavaScript(
+      `window.focusCaptain && window.focusCaptain(${JSON.stringify(matchId)}); true;`,
+    );
+  }, [matchId, needle, ready]);
 
   function focusCaptain(id: string) {
     setFocusId(id);
@@ -330,7 +198,43 @@ export function CaptainMapPage({
 
   return (
     <View style={styles.page}>
-      <Text style={styles.title}>توزع السائقين</Text>
+      <Text style={styles.title}>توزع الكباتن</Text>
+      <View style={styles.searchWrap}>
+        <TextInput
+          style={styles.search}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="ابحث عن سائق بالاسم أو الهاتف"
+          placeholderTextColor={theme.muted}
+          accessibilityLabel="بحث عن سائق"
+          returnKeyType="search"
+        />
+        {needle ? (
+          <View style={styles.results}>
+            {matches.length === 0 ? (
+              <Text style={styles.emptyResult}>لا يوجد سائق بهذا الاسم.</Text>
+            ) : (
+              matches.slice(0, 5).map((pin) => (
+                <Pressable
+                  key={pin.id}
+                  style={[
+                    styles.result,
+                    pin.id === focusId ? styles.driverOn : null,
+                  ]}
+                  onPress={() => focusCaptain(pin.id)}
+                >
+                  <Text style={styles.driverName} numberOfLines={1}>
+                    {pin.displayName}
+                  </Text>
+                  {pin.phone ? (
+                    <Text style={styles.phone}>{pin.phone}</Text>
+                  ) : null}
+                </Pressable>
+              ))
+            )}
+          </View>
+        ) : null}
+      </View>
       <View style={styles.board}>
         <View style={styles.side}>
           <Text style={styles.sideTitle}>النشطون</Text>
@@ -369,7 +273,10 @@ export function CaptainMapPage({
           ref={webRef}
           style={styles.map}
           originWhitelist={["*"]}
-          source={{ html: MAP_HTML }}
+          source={{
+            html: captainMapDocument(`${apiUrl()}/maps/tiles/{z}/{x}/{y}`),
+            baseUrl: apiUrl(),
+          }}
           onLoadEnd={() => setReady(true)}
           onMessage={(event) => {
             let body: unknown;
@@ -496,6 +403,52 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: theme.border,
+  },
+  searchWrap: { zIndex: 2 },
+  search: {
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
+    paddingHorizontal: 12,
+    color: theme.text,
+    writingDirection: "rtl",
+    textAlign: "right",
+  },
+  results: {
+    position: "absolute",
+    top: 56,
+    left: 0,
+    right: 0,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 12,
+    backgroundColor: theme.surface,
+    overflow: "hidden",
+    elevation: 4,
+  },
+  result: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border,
+  },
+  emptyResult: {
+    color: theme.muted,
+    fontSize: 12,
+    writingDirection: "rtl",
+    textAlign: "right",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  phone: {
+    color: theme.muted,
+    fontSize: 12,
+    writingDirection: "ltr",
   },
   title: {
     color: theme.text,
