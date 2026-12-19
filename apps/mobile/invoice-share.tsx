@@ -11,7 +11,6 @@ import {
   Linking,
   Modal,
   Pressable,
-  StyleSheet,
   View,
 } from "react-native";
 import { captureRef } from "react-native-view-shot";
@@ -22,7 +21,7 @@ import {
   shareWhatsAppText,
   type WhatsAppTarget,
 } from "./modules/whatsapp-share";
-import { theme } from "./theme";
+import { createStyles, useTheme } from "./theme";
 import { Text } from "./typography";
 
 export type InvoiceShareItem = {
@@ -36,6 +35,8 @@ export type InvoiceShareInput = {
   customerPhone: string;
   items: InvoiceShareItem[];
   purchasesTotal: string;
+  waitFee?: string | null;
+  waitMinutes?: number;
   deliveryFee: string | null;
   customerTotal: string | null;
 };
@@ -97,6 +98,9 @@ export function invoiceMessage(input: InvoiceShareInput): string {
   lines.push(
     "",
     `🛍️ مجموع المشتريات: ${money(input.purchasesTotal)}`,
+    ...(input.waitFee && input.waitFee !== "0"
+      ? [`⏱️ انتظار: ${money(input.waitFee)}`]
+      : []),
     `🛵 أجرة التوصيل: ${money(input.deliveryFee)}`,
     `💰 *الإجمالي: ${money(input.customerTotal)}*`,
     "",
@@ -201,6 +205,8 @@ type TargetChoice = {
 };
 
 export function InvoiceShareHost(): ReactElement {
+  const theme = useTheme();
+  const styles = useStyles();
   const [job, setJob] = useState<ShareJob | null>(null);
   const [ready, setReady] = useState(false);
   const [choice, setChoice] = useState<TargetChoice | null>(null);
@@ -335,7 +341,7 @@ export function InvoiceShareHost(): ReactElement {
           </View>
         ) : (
           <View style={styles.busy}>
-            <ActivityIndicator color="#ffffff" size="large" />
+            <ActivityIndicator color={theme.onPrimary} size="large" />
             <Text style={styles.overlayText}>جاري تجهيز الفاتورة…</Text>
           </View>
         )}
@@ -344,10 +350,10 @@ export function InvoiceShareHost(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(23,23,23,0.72)",
+    backgroundColor: theme.scrim,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -356,7 +362,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 24,
     alignSelf: "center",
-    backgroundColor: "#fff7ed",
+    backgroundColor: theme.invoicePaper,
   },
   busy: {
     zIndex: 2,
@@ -364,10 +370,10 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "rgba(23,23,23,0.55)",
+    backgroundColor: theme.scrim,
   },
   overlayText: {
-    color: "#ffffff",
+    color: theme.onPrimary,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -392,7 +398,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
   },
   choiceButtonText: {
     color: theme.onPrimary,
@@ -406,4 +412,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 8,
   },
-});
+}));

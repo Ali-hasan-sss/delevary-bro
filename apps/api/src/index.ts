@@ -6,6 +6,7 @@ import { createAuthService } from "./auth/service.js";
 import { createCaptainsService } from "./captains/service.js";
 import { createCollectionsService } from "./collections/service.js";
 import { createCustomersService } from "./customers/service.js";
+import { createStoresService } from "./stores/service.js";
 import { createCustodyService } from "./custody/service.js";
 import { createEquipmentService } from "./equipment/service.js";
 import { createFinanceService } from "./finance/service.js";
@@ -95,6 +96,7 @@ const orders = createOrdersService({
 });
 const finance = createFinanceService({ prisma });
 const customers = createCustomersService({ prisma });
+const stores = createStoresService(prisma);
 
 const app = createApp({
   logger,
@@ -110,6 +112,7 @@ const app = createApp({
   equipment,
   finance,
   customers,
+  stores,
   prisma,
 });
 const server = createServer(app);

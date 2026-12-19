@@ -27,10 +27,33 @@ function assertWholeAmount(value: string, label: string): Decimal {
 export function customerTotal(
   itemsSubtotal: string,
   deliveryFee: string,
+  waitingFee = "0",
 ): string {
   const items = assertWholeAmount(itemsSubtotal, "itemsSubtotal");
   const fee = assertWholeAmount(deliveryFee, "deliveryFee");
-  return items.plus(fee).toFixed(0);
+  const waiting = assertWholeAmount(waitingFee, "waitingFee");
+  return items.plus(fee).plus(waiting).toFixed(0);
+}
+
+/** First 5 minutes are free. Each following full 5 minutes costs ratePerFive. */
+export function waitingCharge(
+  minutes: number,
+  ratePerFive: string,
+): { billedMinutes: number; fee: string } {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+    throw new MoneyInputError(
+      "wait minutes must be a whole number from 0 to 1440",
+    );
+  }
+  const rate = assertWholeAmount(ratePerFive, "waitBlockFee");
+  if (minutes <= 5) {
+    return { billedMinutes: 0, fee: "0" };
+  }
+  const blocks = Math.floor((minutes - 5) / 5);
+  return {
+    billedMinutes: blocks * 5,
+    fee: rate.mul(blocks).toFixed(0),
+  };
 }
 
 export function sumAmounts(values: readonly string[]): string {

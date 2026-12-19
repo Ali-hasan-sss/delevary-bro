@@ -5,5 +5,5 @@
     "noUncheckedIndexedAccess": true,
     "noEmit": true
   },
-  "include": ["App.tsx", "session.ts", "theme.ts", "images.d.ts", "env.d.ts"]
+  "include": ["App.tsx", "session.ts", "theme.tsx", "images.d.ts", "env.d.ts"]
 }

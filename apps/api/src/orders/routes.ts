@@ -47,9 +47,10 @@ const createSchema = z
     }
   });
 const reviseSchema = z.object({
-  purchases: z.string().trim().max(4000),
+  purchases: z.string().trim().max(4000).optional(),
   stopCount: z.number().int().min(1).max(100).optional(),
   externalBaseFee: money.nullable().optional(),
+  waitMinutes: z.number().int().min(0).max(1440).optional(),
 });
 const purchaseSchema = z.object({
   items: z

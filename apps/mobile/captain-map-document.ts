@@ -1,39 +1,44 @@
 /** Self-drawn OpenStreetMap tiles, same approach as the Flyvan mobile map. No map API key. */
-export function captainMapDocument(tileTemplate: string): string {
+export function captainMapDocument(tileTemplate: string, dark = false): string {
   const tiles = JSON.stringify(tileTemplate);
+  const page = dark ? "#12100E" : "#d7ebf8";
+  const panel = dark ? "#1C1917" : "#ffffff";
+  const ink = dark ? "#FAF7F2" : "#171717";
+  const muted = dark ? "#D6D3D1" : "#64748b";
+  const edge = dark ? "#1C1917" : "#ffffff";
   return `<!DOCTYPE html>
 <html lang="ar">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <style>
-  html, body, #map { margin: 0; height: 100%; background: #d7ebf8; overflow: hidden; touch-action: none; }
+  html, body, #map { margin: 0; height: 100%; background: ${page}; overflow: hidden; touch-action: none; }
   #map { position: relative; }
   #stage { position: absolute; }
   .tiles, .pins { position: absolute; inset: 0; }
   .tiles img { position: absolute; width: 256px; height: 256px; pointer-events: none; }
   .pin {
-    position: absolute; margin: 0; border: 2px solid #fff; border-radius: 999px; color: #fff;
+    position: absolute; margin: 0; border: 2px solid ${edge}; border-radius: 999px; color: #fff;
     font: 700 12px sans-serif; padding: 6px 10px; max-width: 160px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(15,39,66,.28);
   }
   .tools { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
   .tools button {
-    width: 44px; height: 44px; border: 0; border-radius: 14px; background: #fff; color: #171717;
+    width: 44px; height: 44px; border: 0; border-radius: 14px; background: ${panel}; color: ${ink};
     font-size: 24px; box-shadow: 0 8px 24px rgba(15,39,66,.16);
   }
   #card {
     position: absolute; z-index: 4; width: 180px; transform: translate(-50%, calc(-100% - 14px));
-    background: #fff; border-radius: 12px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16);
+    background: ${panel}; color: ${ink}; border-radius: 12px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16);
     font-family: sans-serif;
   }
   #card[hidden] { display: none; }
   #card strong { display: block; font-size: 14px; }
-  #card p { margin: 4px 0; color: #64748b; font-size: 12px; }
+  #card p { margin: 4px 0; color: ${muted}; font-size: 12px; }
   #card button {
     width: 100%; height: 34px; border: 0; border-radius: 8px; background: #C2410C; color: #fff; font-weight: 700;
   }
-  .credit { position: absolute; right: 8px; bottom: 8px; margin: 0; color: #64748b; font: 11px sans-serif; }
+  .credit { position: absolute; right: 8px; bottom: 8px; margin: 0; color: ${muted}; font: 11px sans-serif; }
 </style>
 </head>
 <body>

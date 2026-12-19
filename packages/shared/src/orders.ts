@@ -84,6 +84,8 @@ export type OrderDetail = {
   items: OrderItemView[];
   itemsSubtotal: string | null;
   deliveryFee: string | null;
+  waitMinutes: number;
+  waitFee: string | null;
   customerTotal: string | null;
   commissionRate: string | null;
   commissionAmount: string | null;
@@ -111,6 +113,8 @@ export type OrderListItem = {
   items: OrderItemView[];
   areaLabel: string | null;
   deliveryFee: string | null;
+  waitMinutes: number;
+  waitFee: string | null;
   customerTotal: string | null;
   currencyCode: "SYP";
   assignedCaptainName: string | null;

@@ -6,9 +6,9 @@ type PushMessage = {
   to: string;
   title: string;
   body: string;
-  sound: "default";
+  sound: string;
   priority: "high";
-  channelId: "orders";
+  channelId: "orders" | "purchase-edits";
   data: Record<string, string>;
 };
 
@@ -57,7 +57,7 @@ async function deliver(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    return;
+    throw new Error(`expo push http ${response.status}`);
   }
   const body: unknown = await response.json().catch(() => null);
   const tickets =
@@ -76,5 +76,15 @@ async function deliver(
     await prisma.expoPushToken.deleteMany({
       where: { token: { in: stale } },
     });
+  }
+  const rejected = tickets.find(
+    (ticket) =>
+      ticket.status === "error" &&
+      ticket.details?.error !== "DeviceNotRegistered",
+  );
+  if (rejected) {
+    throw new Error(
+      `expo push rejected ${rejected.details?.error ?? "unknown"}`,
+    );
   }
 }

@@ -6,6 +6,7 @@ import {
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   deliveryFeeFromStops,
+  waitingCharge,
   parsePurchaseLines,
   type CustomerDetail,
   type CustomerSearchHit,
@@ -26,7 +27,11 @@ import { OrderMap } from "./order-map";
 
 type CaptainOption = { id: string; displayName: string };
 
-type DeliveryRates = { orderBaseFee: string; stopFee: string };
+type DeliveryRates = {
+  orderBaseFee: string;
+  stopFee: string;
+  waitBlockFee: string;
+};
 
 type Mode =
   | { kind: "create" }
@@ -429,6 +434,7 @@ function CreateOrder({
       setRates({
         orderBaseFee: body.settings.orderBaseFee,
         stopFee: body.settings.stopFee,
+        waitBlockFee: body.settings.waitBlockFee,
       });
     });
     return () => {
@@ -1130,21 +1136,42 @@ function PurchasesModal({
   const [shareBusy, setShareBusy] = useState(false);
   const [shareNote, setShareNote] = useState("");
   const [invoiceMarked, setInvoiceMarked] = useState(false);
+  const [waitMinutes, setWaitMinutes] = useState(
+    order.waitMinutes > 0 ? String(order.waitMinutes) : "",
+  );
+  const [rates, setRates] = useState<DeliveryRates | null>(null);
+  const [waitBusy, setWaitBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     setInvoiceMarked(false);
-    void fetch(`/api/orders/${order.id}`).then(async (response) => {
-      const body: unknown = await response.json().catch(() => null);
-      if (!active) {
-        return;
-      }
-      if (!response.ok || !isDetailBody(body)) {
-        setError(messageOf(body));
-        return;
-      }
-      setDetail(body.order);
-    });
+    void Promise.all([
+      fetch("/api/settings").then(async (response) => {
+        const body: unknown = await response.json().catch(() => null);
+        if (!active || !response.ok || !isSettingsBody(body)) {
+          return;
+        }
+        setRates({
+          orderBaseFee: body.settings.orderBaseFee,
+          stopFee: body.settings.stopFee,
+          waitBlockFee: body.settings.waitBlockFee,
+        });
+      }),
+      fetch(`/api/orders/${order.id}`).then(async (response) => {
+        const body: unknown = await response.json().catch(() => null);
+        if (!active) {
+          return;
+        }
+        if (!response.ok || !isDetailBody(body)) {
+          setError(messageOf(body));
+          return;
+        }
+        setDetail(body.order);
+        setWaitMinutes(
+          body.order.waitMinutes > 0 ? String(body.order.waitMinutes) : "",
+        );
+      }),
+    ]);
     return () => {
       active = false;
     };
@@ -1166,22 +1193,88 @@ function PurchasesModal({
       items.reduce((sum, item) => sum + Number(item.lineAmount || 0), 0),
     );
 
+  const typedMinutes = waitMinutes.trim() ? Number(waitMinutes) : 0;
+  const waitPreview =
+    rates &&
+    Number.isInteger(typedMinutes) &&
+    typedMinutes >= 0 &&
+    typedMinutes <= 1440
+      ? waitingCharge(typedMinutes, rates.waitBlockFee)
+      : null;
+  const shownWaitFee =
+    canSendInvoice && waitPreview ? waitPreview.fee : detail?.waitFee;
+  const shownBilledMinutes =
+    canSendInvoice && waitPreview
+      ? waitPreview.billedMinutes
+      : detail && detail.waitMinutes > 5
+        ? Math.floor((detail.waitMinutes - 5) / 5) * 5
+        : 0;
+  const shownTotal =
+    canSendInvoice && waitPreview && detail?.customerTotal
+      ? String(
+          Number(detail.customerTotal) -
+            Number(detail.waitFee || "0") +
+            Number(waitPreview.fee),
+        )
+      : customerTotal;
+  const waitDirty =
+    !!detail &&
+    Number.isInteger(typedMinutes) &&
+    typedMinutes !== detail.waitMinutes;
+
+  async function saveWait(): Promise<OrderDetail | null> {
+    const minutes = waitMinutes.trim() ? Number(waitMinutes) : 0;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+      setError("فترة الانتظار من 0 إلى 1440 دقيقة");
+      return null;
+    }
+    if (detail && minutes === detail.waitMinutes) {
+      return detail;
+    }
+    setWaitBusy(true);
+    setError("");
+    const response = await fetch(`/api/orders/${order.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ waitMinutes: minutes }),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    setWaitBusy(false);
+    if (!response.ok || !isDetailBody(body)) {
+      setError(messageOf(body));
+      return null;
+    }
+    setDetail(body.order);
+    return body.order;
+  }
+
   async function sendInvoice() {
-    setShareBusy(true);
     setShareNote("");
+    const saved = await saveWait();
+    if (!saved) {
+      return;
+    }
+    const savedPurchases =
+      saved.itemsSubtotal ??
+      String(
+        saved.items.reduce((sum, item) => sum + Number(item.lineAmount || 0), 0),
+      );
+    setShareBusy(true);
     setError("");
     try {
       const note = await sendInvoiceViaWhatsApp({
         code: order.code,
-        customerName,
-        customerPhone,
-        items: items.map((item) => ({
+        customerName: saved.customerName,
+        customerPhone: saved.customerPhone,
+        items: saved.items.map((item) => ({
           description: item.description,
           lineAmount: item.lineAmount,
         })),
-        purchasesTotal,
-        deliveryFee,
-        customerTotal,
+        purchasesTotal: savedPurchases,
+        waitFee: saved.waitFee,
+        waitMinutes: saved.waitMinutes,
+        deliveryFee: saved.deliveryFee,
+        customerTotal: saved.customerTotal,
       });
       await fetch(`/api/orders/${order.id}/invoice-sent`, { method: "POST" });
       setInvoiceMarked(true);
@@ -1224,22 +1317,60 @@ function PurchasesModal({
             <span>مجموع المشتريات</span>
             <span className="num">{purchasesTotal}</span>
           </div>
+          {shownWaitFee && shownWaitFee !== "0" ? (
+            <div className="invoice-row">
+              <span>
+                انتظار
+                {shownBilledMinutes > 0 ? ` (${shownBilledMinutes} د)` : ""}
+              </span>
+              <span className="num">{shownWaitFee}</span>
+            </div>
+          ) : null}
           <div className="invoice-row">
             <span>أجرة التوصيل</span>
             <span className="num">{deliveryFee ?? "—"}</span>
           </div>
           <div className="invoice-row invoice-total">
             <span>الإجمالي</span>
-            <span className="num">{customerTotal ?? "—"} ل.س</span>
+            <span className="num">{shownTotal ?? "—"} ل.س</span>
           </div>
         </div>
+        {canSendInvoice ? (
+          <label className="field">
+            فترة الانتظار بالدقائق
+            <input
+              inputMode="numeric"
+              value={waitMinutes}
+              disabled={waitBusy || shareBusy}
+              onChange={(event) => setWaitMinutes(event.target.value)}
+              placeholder="اختياري"
+            />
+            <span className="meta">
+              أول 5 دقائق مجانية، ثم كل 5 دقائق بسعر{" "}
+              <span className="num">{rates?.waitBlockFee ?? "—"}</span> ل.س.
+              {waitPreview
+                ? ` المحتسب ${waitPreview.billedMinutes} د = ${waitPreview.fee} ل.س.`
+                : ""}
+            </span>
+          </label>
+        ) : null}
         {shareNote ? <p className="meta">{shareNote}</p> : null}
         <div className="filter-actions">
+          {canSendInvoice && waitDirty ? (
+            <button
+              className="button-quiet"
+              type="button"
+              disabled={waitBusy || shareBusy}
+              onClick={() => void saveWait()}
+            >
+              {waitBusy ? "جاري الحفظ…" : "حفظ الانتظار"}
+            </button>
+          ) : null}
           {canSendInvoice ? (
             <button
               className="button-primary button-with-icon"
               type="button"
-              disabled={shareBusy || items.length === 0}
+              disabled={shareBusy || waitBusy || items.length === 0}
               onClick={() => void sendInvoice()}
             >
               <WhatsappLogo size={18} weight="fill" aria-hidden />
@@ -1340,6 +1471,17 @@ function OrderDetailModal({
               <span>مجموع المشتريات</span>
               <span className="num">{order.itemsSubtotal ?? "—"}</span>
             </div>
+            {order.waitFee && order.waitFee !== "0" ? (
+              <div className="invoice-row">
+                <span>
+                  انتظار
+                  {order.waitMinutes > 5
+                    ? ` (${Math.floor((order.waitMinutes - 5) / 5) * 5} د)`
+                    : ""}
+                </span>
+                <span className="num">{order.waitFee}</span>
+              </div>
+            ) : null}
             <div className="invoice-row">
               <span>أجرة التوصيل</span>
               <span className="num">{order.deliveryFee ?? "—"}</span>
@@ -1397,6 +1539,9 @@ function EditPurchases({
   const [externalBaseFee, setExternalBaseFee] = useState(
     order.externalBaseFee ?? "",
   );
+  const [waitMinutes, setWaitMinutes] = useState(
+    order.waitMinutes > 0 ? String(order.waitMinutes) : "",
+  );
   const [rates, setRates] = useState<DeliveryRates | null>(null);
 
   useEffect(() => {
@@ -1410,6 +1555,7 @@ function EditPurchases({
         setRates({
           orderBaseFee: body.settings.orderBaseFee,
           stopFee: body.settings.stopFee,
+          waitBlockFee: body.settings.waitBlockFee,
         });
       }),
       fetch(`/api/orders/${order.id}`).then(async (response) => {
@@ -1422,6 +1568,9 @@ function EditPurchases({
             body.order.items
               .flatMap((item) => parsePurchaseLines(item.description))
               .join("\n"),
+          );
+          setWaitMinutes(
+            body.order.waitMinutes > 0 ? String(body.order.waitMinutes) : "",
           );
         }
         setLoadingText(false);
@@ -1449,6 +1598,7 @@ function EditPurchases({
       body: JSON.stringify({
         purchases: purchasesText,
         stopCount: Number(stopCount),
+        waitMinutes: waitMinutes.trim() ? Number(waitMinutes) : 0,
         ...(order.kind === "EXTERNAL" ? { externalBaseFee } : {}),
       }),
     });
@@ -1466,8 +1616,8 @@ function EditPurchases({
       <form className="stack" onSubmit={(event) => void submit(event)}>
         <p className="meta">
           {order.status === "ON_THE_WAY"
-            ? "كل سطر بند. الأسعار السابقة تُحفظ للبنود القديمة، والجديد فقط يحتاج تسعيرًا."
-            : "كل سطر بند. تخفيض نقاط التوقف غير مسموح."}
+            ? "كل سطر بند. الأسعار السابقة تُحفظ للبنود القديمة، والجديد فقط يحتاج تسعيرًا. تتغير الأجرة إذا زاد عدد نقاط التوقف أو نقص."
+            : "كل سطر بند. تتغير الأجرة إذا زاد عدد نقاط التوقف أو نقص."}
         </p>
         <label className="field">
           المشتريات
@@ -1504,6 +1654,34 @@ function EditPurchases({
             />
           </label>
         ) : null}
+        <label className="field">
+          فترة الانتظار بالدقائق
+          <input
+            dir="ltr"
+            inputMode="numeric"
+            value={waitMinutes}
+            onChange={(event) => setWaitMinutes(event.target.value)}
+            placeholder="اختياري"
+          />
+          <span className="meta">
+            أول 5 دقائق مجانية، ثم كل 5 دقائق بسعر{" "}
+            <span className="num">{rates?.waitBlockFee ?? "—"}</span> ل.س.
+            {rates && waitMinutes.trim()
+              ? (() => {
+                  const minutes = Number(waitMinutes);
+                  if (!Number.isInteger(minutes) || minutes < 0) {
+                    return "";
+                  }
+                  try {
+                    const charge = waitingCharge(minutes, rates.waitBlockFee);
+                    return ` المحتسب ${charge.billedMinutes} د = ${charge.fee} ل.س.`;
+                  } catch {
+                    return "";
+                  }
+                })()
+              : ""}
+          </span>
+        </label>
         <p className="meta">
           الأجرة الحالية{" "}
           <span className="num">{order.deliveryFee ?? "—"}</span>
@@ -1696,7 +1874,9 @@ function isDetailBody(body: unknown): body is { order: OrderDetail } {
 
 function isSettingsBody(
   body: unknown,
-): body is { settings: { orderBaseFee: string; stopFee: string } } {
+): body is {
+  settings: { orderBaseFee: string; stopFee: string; waitBlockFee: string };
+} {
   if (!body || typeof body !== "object" || !("settings" in body)) {
     return false;
   }
@@ -1706,8 +1886,10 @@ function isSettingsBody(
       typeof settings === "object" &&
       "orderBaseFee" in settings &&
       "stopFee" in settings &&
+      "waitBlockFee" in settings &&
       typeof settings.orderBaseFee === "string" &&
-      typeof settings.stopFee === "string",
+      typeof settings.stopFee === "string" &&
+      typeof settings.waitBlockFee === "string",
   );
 }
 

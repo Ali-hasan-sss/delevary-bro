@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { io } from "socket.io-client";
 import type { CaptainMapPin, OrderListItem } from "@delivery/shared";
@@ -7,7 +7,7 @@ import { apiFetch } from "./api";
 import { captainMapDocument } from "./captain-map-document";
 import { apiUrl, appVersion, type Session } from "./session";
 import { RtlHost } from "./rtl";
-import { theme } from "./theme";
+import { createStyles, useTheme } from "./theme";
 import { Text, TextInput } from "./typography";
 
 const FRESH_MS = 90_000;
@@ -27,6 +27,8 @@ export function CaptainMapPage({
   session: Session;
   onSession: (session: Session) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const webRef = useRef<WebView>(null);
   const [pins, setPins] = useState<CaptainMapPin[]>([]);
   const [ready, setReady] = useState(false);
@@ -257,7 +259,9 @@ export function CaptainMapPage({
                       styles.dot,
                       {
                         backgroundColor:
-                          pin.activeOrderCount > 0 ? "#C2410C" : "#15803D",
+                          pin.activeOrderCount > 0
+                            ? theme.primaryButton
+                            : theme.okFg,
                       },
                     ]}
                   />
@@ -270,11 +274,15 @@ export function CaptainMapPage({
           </ScrollView>
         </View>
         <WebView
+          key={theme.mode}
           ref={webRef}
           style={styles.map}
           originWhitelist={["*"]}
           source={{
-            html: captainMapDocument(`${apiUrl()}/maps/tiles/{z}/{x}/{y}`),
+            html: captainMapDocument(
+              `${apiUrl()}/maps/tiles/{z}/{x}/{y}`,
+              theme.mode === "dark",
+            ),
             baseUrl: apiUrl(),
           }}
           onLoadEnd={() => setReady(true)}
@@ -345,7 +353,7 @@ export function CaptainMapPage({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   page: { flex: 1, paddingHorizontal: 12, paddingTop: 8, gap: 8 },
   board: { flex: 1, flexDirection: "row", gap: 8 },
   side: {
@@ -375,7 +383,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
   },
-  driverOn: { borderColor: theme.primary, backgroundColor: "#FFF7ED" },
+  driverOn: { borderColor: theme.primary, backgroundColor: theme.warmBg },
   driverName: {
     flex: 1,
     color: theme.text,
@@ -477,4 +485,4 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   map: { flex: 1, borderRadius: 16, overflow: "hidden" },
-});
+}));

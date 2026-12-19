@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import Constants from "expo-constants";
+import { requireOptionalNativeModule } from "expo-modules-core";
 import { apiFetch } from "./api";
 import type { Session } from "./session";
 
@@ -10,6 +11,12 @@ let loading: Promise<NotificationsModule | null> | null = null;
 
 function notifications(): Promise<NotificationsModule | null> {
   if (!loading) {
+    // The release build does not link expo-notifications. Importing it
+    // throws from requireNativeModule and closes the screen after login.
+    if (requireOptionalNativeModule("ExpoPushTokenManager") == null) {
+      loading = Promise.resolve(null);
+      return loading;
+    }
     loading = import("expo-notifications")
       .then((mod) => {
         mod.setNotificationHandler({
@@ -65,13 +72,24 @@ async function readPushToken(): Promise<string | null> {
   if (Platform.OS === "android") {
     await mod.setNotificationChannelAsync("orders", {
       name: "الطلبات",
-      importance: mod.AndroidImportance.HIGH,
-      sound: "default",
+      importance: mod.AndroidImportance.MAX,
+      sound: "notifi.mp3",
       vibrationPattern: [0, 250, 250, 250],
+      enableVibrate: true,
+    });
+    await mod.setNotificationChannelAsync("purchase-edits", {
+      name: "تعديل المشتريات",
+      importance: mod.AndroidImportance.MAX,
+      sound: "ringtone.mp3",
+      vibrationPattern: [0, 500, 180, 500],
+      enableVibrate: true,
     });
   }
   const id = projectId();
-  const token = await mod.getExpoPushTokenAsync(id ? { projectId: id } : undefined);
+  if (!id) {
+    return null;
+  }
+  const token = await mod.getExpoPushTokenAsync({ projectId: id });
   return token.data;
 }
 

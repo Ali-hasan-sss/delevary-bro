@@ -17,6 +17,7 @@ import {
   claimBlock,
   customerTotal,
   deliveryFeeFromStops,
+  waitingCharge,
   normalizePhone,
   pageWindow,
   parsePurchaseLines,
@@ -164,9 +165,10 @@ export type CreateOrderInput = {
 };
 
 export type ReviseOrderInput = {
-  purchases: string;
+  purchases?: string;
   stopCount?: number;
   externalBaseFee?: string | null;
+  waitMinutes?: number;
 };
 
 export type CompletePurchaseInput = {
@@ -304,6 +306,8 @@ function detailOf(order: DetailRow): OrderDetail {
     })),
     itemsSubtotal: snapshot ? pounds(snapshot.itemsSubtotal) : null,
     deliveryFee: snapshot ? pounds(snapshot.deliveryFee) : null,
+    waitMinutes: order.waitMinutes,
+    waitFee: snapshot ? pounds(snapshot.waitFee) : null,
     customerTotal: snapshot ? pounds(snapshot.customerTotal) : null,
     commissionRate: snapshot ? snapshot.commissionRate.toFixed(6) : null,
     commissionAmount: snapshot ? pounds(snapshot.commissionAmount) : null,
@@ -354,6 +358,8 @@ function listItemOf(
     items,
     areaLabel: order.areaLabel,
     deliveryFee: snapshot ? pounds(snapshot.deliveryFee) : null,
+    waitMinutes: order.waitMinutes,
+    waitFee: snapshot ? pounds(snapshot.waitFee) : null,
     customerTotal: snapshot ? pounds(snapshot.customerTotal) : null,
     currencyCode: "SYP",
     assignedCaptainName: order.assignedCaptain?.user.displayName ?? null,
@@ -653,6 +659,7 @@ export function createOrdersService(deps: {
                 sequence: 1,
                 currencyCode: CURRENCY.code,
                 itemsSubtotal: "0",
+                waitFee: "0",
                 deliveryFee,
                 customerTotal: total,
                 commissionRate: rate,
@@ -724,9 +731,7 @@ export function createOrdersService(deps: {
       orderId: string,
       input: ReviseOrderInput,
     ): Promise<OrderDetail> {
-      const lines = purchaseLinesOf(input.purchases ?? "", {
-        allowEmpty: true,
-      });
+      let lines: string[] = [];
       const settings = await prisma.companySettings.findUnique({
         where: { id: COMPANY_SETTINGS_ID },
       });
@@ -746,20 +751,15 @@ export function createOrdersService(deps: {
         if (!order) {
           throw new OrderError("not_found", "الطلب غير موجود");
         }
-        if (!REVISABLE.includes(order.status)) {
-          throw new OrderError(
-            "invalid_transition",
-            "لا يمكن تعديل المشتريات بعد التسليم أو الإلغاء",
-          );
-        }
+        lines =
+          input.purchases === undefined
+            ? order.items.map((item) => item.description)
+            : purchaseLinesOf(input.purchases, { allowEmpty: true });
         // Rate is frozen on the order; settings changes apply to new orders only.
         const rate = order.currentSnapshot
           ? order.currentSnapshot.commissionRate.toFixed(6)
           : settings.commissionRate.toFixed(6);
         const nextStops = input.stopCount ?? order.stopCount;
-        if (nextStops < order.stopCount) {
-          throw new OrderError("invalid_order", "لا يمكن تخفيض نقاط التوقف");
-        }
         let nextExternal = order.externalBaseFee
           ? pounds(order.externalBaseFee)
           : null;
@@ -769,12 +769,43 @@ export function createOrdersService(deps: {
             throw new OrderError("invalid_order", "حدد السعر الأساسي للطلب الخارجي");
           }
         }
+        const nextWait = input.waitMinutes ?? order.waitMinutes;
+        if (!Number.isInteger(nextWait) || nextWait < 0 || nextWait > 1440) {
+          throw new OrderError(
+            "invalid_order",
+            "فترة الانتظار من 0 إلى 1440 دقيقة",
+          );
+        }
+        const waitChanged = nextWait !== order.waitMinutes;
+        const waitFee = waitingCharge(
+          nextWait,
+          pounds(settings.waitBlockFee),
+        ).fee;
         const purchasesChanged = linesChanged(order.items, lines);
-        const stopsIncreased = nextStops > order.stopCount;
+        const stopsChanged = nextStops !== order.stopCount;
         const baseChanged =
           order.kind === "EXTERNAL" &&
           nextExternal !== (order.externalBaseFee ? pounds(order.externalBaseFee) : null);
-        if (!purchasesChanged && !stopsIncreased && !baseChanged) {
+        const invoiceOpen =
+          (order.status === "DELIVERED" || order.status === "COMPLETED") &&
+          order.invoiceSentAt === null;
+        if (!REVISABLE.includes(order.status)) {
+          if (!invoiceOpen) {
+            throw new OrderError(
+              "invalid_transition",
+              order.invoiceSentAt
+                ? "لا يمكن تعديل فترة الانتظار بعد إرسال الفاتورة"
+                : "لا يمكن تعديل المشتريات بعد التسليم أو الإلغاء",
+            );
+          }
+          if (purchasesChanged || stopsChanged || baseChanged) {
+            throw new OrderError(
+              "invalid_transition",
+              "بعد التسليم يمكن تعديل فترة الانتظار فقط",
+            );
+          }
+        }
+        if (!purchasesChanged && !stopsChanged && !baseChanged && !waitChanged) {
           return { changed: false as const };
         }
         const repurchase = order.status === "ON_THE_WAY";
@@ -795,7 +826,7 @@ export function createOrdersService(deps: {
           }
         }
         const itemsSubtotal = sumAmounts(itemAmounts);
-        const reprice = stopsIncreased || baseChanged;
+        const reprice = stopsChanged || baseChanged;
         let deliveryFee: string | null = null;
         const nextSequence = (order.snapshots[0]?.sequence ?? 0) + 1;
         const now = new Date();
@@ -808,13 +839,14 @@ export function createOrdersService(deps: {
             pounds(settings.stopFee),
           );
           const amounts = calculateCommission(deliveryFee, rate);
-          const total = customerTotal(itemsSubtotal, deliveryFee);
+          const total = customerTotal(itemsSubtotal, deliveryFee, waitFee);
           const snapshot = await tx.orderFinancialSnapshot.create({
             data: {
               orderId,
               sequence: nextSequence,
               currencyCode: CURRENCY.code,
               itemsSubtotal,
+              waitFee,
               deliveryFee,
               customerTotal: total,
               commissionRate: rate,
@@ -829,6 +861,7 @@ export function createOrdersService(deps: {
             where: { id: orderId },
             data: {
               stopCount: nextStops,
+              waitMinutes: nextWait,
               externalBaseFee: order.kind === "EXTERNAL" ? nextExternal : null,
               currentSnapshotId: snapshot.id,
               ...(repurchase
@@ -862,8 +895,9 @@ export function createOrdersService(deps: {
               sequence: nextSequence,
               currencyCode: CURRENCY.code,
               itemsSubtotal,
+              waitFee,
               deliveryFee,
-              customerTotal: customerTotal(itemsSubtotal, deliveryFee),
+              customerTotal: customerTotal(itemsSubtotal, deliveryFee, waitFee),
               commissionRate: snapRate,
               commissionAmount: amounts.commission,
               captainDeliveryEarning: amounts.captainDeliveryEarning,
@@ -876,12 +910,13 @@ export function createOrdersService(deps: {
             where: { id: orderId },
             data: {
               status: "ASSIGNED",
+              waitMinutes: nextWait,
               receiptContentType: null,
               receiptCapturedAt: null,
               currentSnapshotId: snapshot.id,
             },
           });
-        } else if (purchasesChanged && order.currentSnapshot) {
+        } else if ((purchasesChanged || waitChanged) && order.currentSnapshot) {
           const keepFee = pounds(order.currentSnapshot.deliveryFee);
           const snapRate = order.currentSnapshot.commissionRate.toFixed(6);
           const amounts = calculateCommission(keepFee, snapRate);
@@ -891,8 +926,9 @@ export function createOrdersService(deps: {
               sequence: nextSequence,
               currencyCode: CURRENCY.code,
               itemsSubtotal,
+              waitFee,
               deliveryFee: keepFee,
-              customerTotal: customerTotal(itemsSubtotal, keepFee),
+              customerTotal: customerTotal(itemsSubtotal, keepFee, waitFee),
               commissionRate: snapRate,
               commissionAmount: amounts.commission,
               captainDeliveryEarning: amounts.captainDeliveryEarning,
@@ -904,6 +940,7 @@ export function createOrdersService(deps: {
           await tx.order.update({
             where: { id: orderId },
             data: {
+              waitMinutes: nextWait,
               currentSnapshotId: snapshot.id,
               updatedAt: now,
             },
@@ -1168,9 +1205,10 @@ export function createOrdersService(deps: {
         }
         const itemsSubtotal = sumAmounts(amounts);
         const deliveryFee = pounds(order.currentSnapshot.deliveryFee);
+        const keptWait = pounds(order.currentSnapshot.waitFee);
         const snapRate = order.currentSnapshot.commissionRate.toFixed(6);
         const commission = calculateCommission(deliveryFee, snapRate);
-        const total = customerTotal(itemsSubtotal, deliveryFee);
+        const total = customerTotal(itemsSubtotal, deliveryFee, keptWait);
         const now = new Date();
 
         const priorPurchase = await tx.orderPurchase.findFirst({
@@ -1249,6 +1287,7 @@ export function createOrdersService(deps: {
             sequence: (order.snapshots[0]?.sequence ?? 0) + 1,
             currencyCode: CURRENCY.code,
             itemsSubtotal,
+            waitFee: keptWait,
             deliveryFee,
             customerTotal: total,
             commissionRate: snapRate,

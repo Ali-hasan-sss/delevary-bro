@@ -5,6 +5,7 @@ import {
   customerTotal,
   deliveryFeeFromStops,
   sumAmounts,
+  waitingCharge,
 } from "./money.js";
 import { parsePurchaseLines, summarizePurchases } from "./orders.js";
 
@@ -13,8 +14,26 @@ describe("customerTotal", () => {
     expect(customerTotal("100000", "20000")).toBe("120000");
   });
 
+  it("adds a waiting fee between purchases and delivery", () => {
+    expect(customerTotal("1000", "7000", "60")).toBe("8060");
+  });
+
   it("rejects fractional amounts", () => {
     expect(() => customerTotal("10.5", "1")).toThrow(MoneyInputError);
+  });
+});
+
+describe("waitingCharge", () => {
+  it("leaves the first five minutes free and bills each next five", () => {
+    expect(waitingCharge(0, "10")).toEqual({ billedMinutes: 0, fee: "0" });
+    expect(waitingCharge(5, "10")).toEqual({ billedMinutes: 0, fee: "0" });
+    expect(waitingCharge(9, "10")).toEqual({ billedMinutes: 0, fee: "0" });
+    expect(waitingCharge(10, "10")).toEqual({ billedMinutes: 5, fee: "10" });
+    expect(waitingCharge(35, "10")).toEqual({ billedMinutes: 30, fee: "60" });
+  });
+
+  it("uses the configured price of each five minutes", () => {
+    expect(waitingCharge(35, "25")).toEqual({ billedMinutes: 30, fee: "150" });
   });
 });
 

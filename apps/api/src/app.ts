@@ -27,6 +27,8 @@ import type { OrdersService } from "./orders/service.js";
 import { settingsRouter } from "./settings/routes.js";
 import type { SettingsService } from "./settings/service.js";
 import { staffRouter } from "./staff/routes.js";
+import { storesRouter } from "./stores/routes.js";
+import type { StoresService } from "./stores/service.js";
 import type { StaffService } from "./staff/service.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestId } from "./middleware/request-id.js";
@@ -55,6 +57,7 @@ export type AppOptions = {
   equipment?: EquipmentService;
   finance?: FinanceService;
   customers?: CustomersService;
+  stores?: StoresService;
   prisma?: import("./generated/prisma/index.js").PrismaClient;
 };
 
@@ -149,6 +152,9 @@ export function createApp(options: AppOptions): Express {
   }
   if (options.auth && options.customers) {
     app.use("/customers", customersRouter(options.auth, options.customers));
+  }
+  if (options.auth && options.stores) {
+    app.use("/stores", storesRouter(options.auth, options.stores));
   }
   if (options.auth && options.prisma) {
     app.use("/notifications", notificationsRouter(options.auth, options.prisma));

@@ -4,7 +4,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  StyleSheet,
   View,
 } from "react-native";
 import { WebView, type WebViewNavigation } from "react-native-webview";
@@ -14,7 +13,7 @@ import {
   type GeoPoint,
 } from "./parse-location";
 import { RtlHost } from "./rtl";
-import { theme } from "./theme";
+import { createStyles, useTheme } from "./theme";
 import { Text } from "./typography";
 
 const BAGHDAD: GeoPoint = { latitude: 33.3152, longitude: 44.3661 };
@@ -35,6 +34,8 @@ export function MapPickModal({
   onClose: () => void;
   onPick: (point: GeoPoint) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const startUrl = useMemo(() => mapsUrl(initial), [initial]);
   const [detected, setDetected] = useState<GeoPoint | null>(initial);
 
@@ -133,7 +134,7 @@ export function MapPickModal({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   screen: {
     flex: 1,
     backgroundColor: theme.background,
@@ -165,7 +166,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.surfaceMuted,
   },
   hint: {
     paddingHorizontal: 16,
@@ -200,14 +201,14 @@ const styles = StyleSheet.create({
   confirm: {
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
   },
   confirmOff: { opacity: 0.45 },
   confirmText: {
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontSize: 16,
     fontWeight: "700",
   },
-});
+}));

@@ -1,5 +1,5 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { theme } from "./theme";
+import { ActivityIndicator, View } from "react-native";
+import { createStyles, useTheme } from "./theme";
 import { Text } from "./typography";
 
 export function ScreenPlaceholder({
@@ -9,6 +9,8 @@ export function ScreenPlaceholder({
   lines?: number;
   label?: string;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.wrap} accessibilityRole="progressbar" accessibilityLabel={label}>
       <ActivityIndicator color={theme.primary} size="large" />
@@ -30,6 +32,7 @@ export function ScreenPlaceholder({
 }
 
 export function ButtonSpinner({ light = false }: { light?: boolean }) {
+  const theme = useTheme();
   return (
     <ActivityIndicator
       color={light ? theme.onPrimary : theme.primary}
@@ -38,7 +41,7 @@ export function ButtonSpinner({ light = false }: { light?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   wrap: {
     alignSelf: "stretch",
     alignItems: "center",
@@ -60,9 +63,9 @@ const styles = StyleSheet.create({
   block: {
     height: 56,
     borderRadius: 14,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: theme.skeleton,
     opacity: 0.7,
   },
   blockWide: { height: 88 },
   blockShort: { width: "62%", alignSelf: "flex-end" },
-});
+}));

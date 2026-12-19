@@ -48,6 +48,7 @@ import { apiFetch } from "./api";
 import logoMark from "./assets/logo1.png";
 import { ButtonSpinner, ScreenPlaceholder } from "./loading";
 import { CaptainMapPage } from "./captain-map";
+import { StoresPage } from "./stores";
 import { MapPickModal } from "./map-pick";
 import {
   formatPoint,
@@ -56,7 +57,8 @@ import {
 } from "./parse-location";
 import { RtlHost } from "./rtl";
 import type { Session } from "./session";
-import { theme } from "./theme";
+import { ThemePreferenceControl } from "./theme-control";
+import { createStyles, useTheme } from "./theme";
 import { Text, TextInput } from "./typography";
 
 type AddressDraft = {
@@ -91,7 +93,13 @@ function draftFromAddress(row: CustomerAddressView): AddressDraft {
   };
 }
 
-type ChromeScreen = "main" | "profile" | "reports" | "customers" | "map";
+type ChromeScreen =
+  | "main"
+  | "profile"
+  | "reports"
+  | "customers"
+  | "stores"
+  | "map";
 
 /** Base space for the floating dock; safe-area inset is added at runtime. */
 const DOCK_CLEARANCE_BASE = 120;
@@ -116,6 +124,8 @@ export function useChromeNav(): ChromeNavValue {
 }
 
 function ModalCloseButton({ onPress }: { onPress: () => void }) {
+  const theme = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       style={({ pressed }) => [
@@ -176,6 +186,8 @@ export function AppChrome({
   children: ReactNode;
   duty?: DutySwitchProps | null;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [screen, setScreen] = useState<ChromeScreen>("main");
@@ -281,6 +293,13 @@ export function AppChrome({
                 {screen === "customers" ? (
                   <CustomersPage session={session} onSession={onSession} />
                 ) : null}
+                {screen === "stores" ? (
+                  <StoresPage
+                    session={session}
+                    onSession={onSession}
+                    registerBackHandler={registerBackHandler}
+                  />
+                ) : null}
                 {screen === "map" ? (
                   <CaptainMapPage session={session} onSession={onSession} />
                 ) : null}
@@ -294,6 +313,7 @@ export function AppChrome({
           bottomInset={insets.bottom}
           duty={duty}
           canCustomers={session.user.permissions.includes("customers.read")}
+          canStores={session.user.permissions.includes("stores.read")}
           onClose={() => setSidebarOpen(false)}
           onOpenProfile={() => {
             setSidebarOpen(false);
@@ -312,6 +332,14 @@ export function AppChrome({
               ? () => {
                   setSidebarOpen(false);
                   setScreen("customers");
+                }
+              : undefined
+          }
+          onOpenStores={
+            session.user.permissions.includes("stores.read")
+              ? () => {
+                  setSidebarOpen(false);
+                  setScreen("stores");
                 }
               : undefined
           }
@@ -427,6 +455,8 @@ function ProfilePage({
   session: Session;
   onSession: (session: Session) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -660,6 +690,7 @@ function PasswordField({
   accessibilityLabel: string;
   current?: boolean;
 }) {
+  const styles = useStyles();
   const wrapRef = useRef<View>(null);
   return (
     <View ref={wrapRef} collapsable={false} style={styles.passwordField}>
@@ -737,6 +768,8 @@ function CustomersPage({
   session: Session;
   onSession: (session: Session) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const { registerBackHandler } = useChromeNav();
   const canManage = session.user.permissions.includes("customers.manage");
   const [q, setQ] = useState("");
@@ -1235,7 +1268,7 @@ function CustomersPage({
                             <Ionicons
                               name="trash-outline"
                               size={18}
-                              color="#B91C1C"
+                              color={theme.dangerFg}
                             />
                             <Text style={styles.addressActionDelete}>حذف</Text>
                           </Pressable>
@@ -1503,6 +1536,11 @@ function CustomersPage({
                   {viewingOrder.itemsSubtotal ? (
                     <Text style={styles.reportLabel}>
                       المشتريات: {viewingOrder.itemsSubtotal} ل.س
+                    </Text>
+                  ) : null}
+                  {viewingOrder.waitFee && viewingOrder.waitFee !== "0" ? (
+                    <Text style={styles.reportLabel}>
+                      الانتظار: {viewingOrder.waitFee} ل.س
                     </Text>
                   ) : null}
                   {viewingOrder.deliveryFee ? (
@@ -1862,6 +1900,8 @@ function WorkReportsPage({
   session: Session;
   onSession: (session: Session) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -2079,10 +2119,12 @@ function Sidebar({
   bottomInset,
   duty,
   canCustomers,
+  canStores,
   onClose,
   onOpenProfile,
   onOpenReports,
   onOpenCustomers,
+  onOpenStores,
   onOpenMap,
   onLogout,
 }: {
@@ -2090,13 +2132,17 @@ function Sidebar({
   bottomInset: number;
   duty?: DutySwitchProps | null;
   canCustomers?: boolean;
+  canStores?: boolean;
   onClose: () => void;
   onOpenProfile: () => void;
   onOpenReports?: () => void;
   onOpenCustomers?: () => void;
+  onOpenStores?: () => void;
   onOpenMap?: () => void;
   onLogout: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [updateOpen, setUpdateOpen] = useState(false);
 
@@ -2138,6 +2184,7 @@ function Sidebar({
           </View>
 
           <View style={styles.sidebarBody}>
+            <ThemePreferenceControl />
             {duty ? (
               <View style={styles.dutyCard}>
                 <View style={styles.dutyTop}>
@@ -2156,9 +2203,11 @@ function Sidebar({
                     value={duty.available}
                     disabled={duty.disabled || duty.pending}
                     onValueChange={duty.onToggle}
-                    trackColor={{ false: "#CBD5E1", true: "#FDBA74" }}
-                    thumbColor={duty.available ? theme.primary : "#F8FAFC"}
-                    ios_backgroundColor="#CBD5E1"
+                    trackColor={{ false: theme.switchOff, true: theme.switchOn }}
+                    thumbColor={
+                      duty.available ? theme.primaryButton : theme.switchThumb
+                    }
+                    ios_backgroundColor={theme.switchOff}
                     accessibilityLabel="تبديل التوفر"
                   />
                 </View>
@@ -2207,6 +2256,27 @@ function Sidebar({
                   <Ionicons name="map-outline" size={20} color={theme.primary} />
                 </View>
                 <Text style={styles.navLabel}>توزع الكباتن</Text>
+                <Ionicons name="chevron-back" size={18} color={theme.muted} />
+              </Pressable>
+            ) : null}
+
+            {onOpenStores || canStores ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.navItem,
+                  pressed ? styles.pressed : null,
+                ]}
+                onPress={onOpenStores}
+                accessibilityRole="button"
+              >
+                <View style={styles.navIcon}>
+                  <Ionicons
+                    name="storefront-outline"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+                <Text style={styles.navLabel}>المحلات والمتاجر</Text>
                 <Ionicons name="chevron-back" size={18} color={theme.muted} />
               </Pressable>
             ) : null}
@@ -2294,7 +2364,7 @@ function Sidebar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   root: { flex: 1, backgroundColor: theme.background, direction: "rtl" },
   topBarWrap: {
     position: "absolute",
@@ -2314,7 +2384,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     backgroundColor: theme.surface,
-    shadowColor: "#171717",
+    shadowColor: theme.shadow,
     shadowOpacity: 0.1,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
@@ -2324,6 +2394,8 @@ const styles = StyleSheet.create({
     width: 118,
     height: 36,
     resizeMode: "contain",
+    backgroundColor: theme.logoPlate,
+    borderRadius: 8,
   },
   menuButton: {
     width: 40,
@@ -2331,7 +2403,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.surfaceMuted,
   },
   pressed: { opacity: 0.7 },
   body: { flex: 1 },
@@ -2348,7 +2420,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.surfaceMuted,
   },
   profileFlex: { flex: 1 },
   customerHeader: {
@@ -2396,7 +2468,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.surfaceMuted,
     paddingHorizontal: 12,
     color: theme.text,
     writingDirection: "ltr",
@@ -2410,7 +2482,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   passwordDone: {
-    color: "#15803D",
+    color: theme.okFg,
     fontSize: 13,
     fontWeight: "600",
     writingDirection: "rtl",
@@ -2419,7 +2491,7 @@ const styles = StyleSheet.create({
   passwordButton: {
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2455,7 +2527,7 @@ const styles = StyleSheet.create({
     borderBottomEndRadius: 28,
     overflow: "hidden",
     elevation: 16,
-    shadowColor: "#0F172A",
+    shadowColor: theme.shadow,
     shadowOpacity: 0.22,
     shadowRadius: 20,
     shadowOffset: { width: -6, height: 0 },
@@ -2493,7 +2565,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 8,
@@ -2521,7 +2593,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
     textAlign: "right",
   },
-  dutyStatusOn: { color: "#15803D" },
+  dutyStatusOn: { color: theme.okFg },
   dutyStatusOff: { color: theme.muted },
   dutyHint: {
     color: theme.muted,
@@ -2545,7 +2617,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
   },
   navIcon: {
     width: 36,
@@ -2575,7 +2647,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#FECACA",
+    borderColor: theme.dangerBorder,
     backgroundColor: theme.dangerBg,
     flexDirection: "row",
     alignItems: "center",
@@ -2675,8 +2747,8 @@ const styles = StyleSheet.create({
   },
   reportHero: {
     width: "100%",
-    backgroundColor: "#FFF7ED",
-    borderColor: "#FDBA74",
+    backgroundColor: theme.warmBg,
+    borderColor: theme.warmBorder,
   },
   reportLabel: {
     color: theme.muted,
@@ -2714,7 +2786,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
   },
   profileAvatar: {
     width: 72,
@@ -2843,7 +2915,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   customerFilterChipOn: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderColor: theme.primary,
   },
   customerFilterText: {
@@ -2933,13 +3005,13 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     marginTop: 4,
-    backgroundColor: "#FDBA74",
+    backgroundColor: theme.warmBorder,
   },
   timelineDotDone: {
-    backgroundColor: "#16A34A",
+    backgroundColor: theme.okFg,
   },
   timelineDotCancel: {
-    backgroundColor: "#DC2626",
+    backgroundColor: theme.dangerStrong,
   },
   timelineBody: {
     flex: 1,
@@ -2980,12 +3052,12 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   addressActionEditBtn: {
-    borderColor: "#FDBA74",
-    backgroundColor: "#FFF7ED",
+    borderColor: theme.warmBorder,
+    backgroundColor: theme.warmBg,
   },
   addressActionDeleteBtn: {
-    borderColor: "#FECACA",
-    backgroundColor: "#FEF2F2",
+    borderColor: theme.dangerBorder,
+    backgroundColor: theme.dangerBg,
   },
   addressActionEdit: {
     color: theme.primary,
@@ -2994,7 +3066,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   addressActionDelete: {
-    color: "#B91C1C",
+    color: theme.dangerFg,
     fontSize: 13,
     fontWeight: "700",
     writingDirection: "rtl",
@@ -3051,7 +3123,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: theme.surfaceMuted,
     paddingHorizontal: 12,
     color: theme.text,
     writingDirection: "ltr",
@@ -3059,7 +3131,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   locationOk: {
-    color: "#15803D",
+    color: theme.okFg,
     fontSize: 13,
     fontWeight: "600",
     writingDirection: "rtl",
@@ -3095,13 +3167,13 @@ const styles = StyleSheet.create({
     marginTop: 12,
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
   },
   addressSaveBusy: { opacity: 0.75 },
   addressSaveText: {
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontSize: 16,
     fontWeight: "700",
     textAlign: "center",
@@ -3111,7 +3183,7 @@ const styles = StyleSheet.create({
   confirmScrim: {
     flex: 1,
     direction: "rtl",
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: theme.scrim,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -3150,12 +3222,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 12,
-    backgroundColor: theme.dangerFg,
+    backgroundColor: theme.dangerStrong,
     alignItems: "center",
     justifyContent: "center",
   },
   confirmDangerText: {
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontWeight: "700",
     fontSize: 15,
     textAlign: "center",
@@ -3178,4 +3250,4 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     fontSize: 15,
   },
-});
+}));

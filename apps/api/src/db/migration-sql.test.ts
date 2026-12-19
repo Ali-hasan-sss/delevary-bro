@@ -13,6 +13,20 @@ describe("migration sql", () => {
       resolve(root, "prisma/sql/invariants.sql"),
       "utf8",
     );
-    expect(migration).toContain(invariants.trim());
+    const appliedAtInit = invariants.replace(
+      "AND customer_total = items_subtotal + wait_fee + delivery_fee",
+      "AND customer_total = items_subtotal + delivery_fee",
+    );
+    expect(migration).toContain(appliedAtInit.trim());
+    const waiting = readFileSync(
+      resolve(
+        root,
+        "prisma/migrations/20261216180000_wait_fee_total_check/migration.sql",
+      ),
+      "utf8",
+    );
+    expect(waiting).toContain(
+      "customer_total = items_subtotal + wait_fee + delivery_fee",
+    );
   });
 });

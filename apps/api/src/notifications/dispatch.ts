@@ -23,7 +23,7 @@ export async function dispatchPush(
         body: area
           ? `${event.preview.code} في ${area}`
           : event.preview.code,
-        sound: "default",
+        sound: "notifi.mp3",
         priority: "high",
         channelId: "orders",
         data: { type: "new-order", orderId: event.preview.orderId },
@@ -47,7 +47,7 @@ export async function dispatchPush(
     await sendPush(prisma, [captain.userId], {
       title: "أُسند إليك طلب",
       body: order.code,
-      sound: "default",
+      sound: "notifi.mp3",
       priority: "high",
       channelId: "orders",
       data: { type: "assigned", orderId: event.orderId },
@@ -79,7 +79,7 @@ export async function dispatchPush(
       {
         title: "طلب بحاجة فاتورة",
         body: order.code,
-        sound: "default",
+        sound: "notifi.mp3",
         priority: "high",
         channelId: "orders",
         data: { type: "needs-invoice", orderId: event.orderId },
@@ -113,9 +113,9 @@ export async function dispatchPush(
     await sendPush(prisma, [captain.userId], {
       title: "تعديل مشتريات",
       body: who,
-      sound: "default",
+      sound: "ringtone.mp3",
       priority: "high",
-      channelId: "orders",
+      channelId: "purchase-edits",
       data: { type: "purchase-edit", orderId: event.orderId },
     });
   }

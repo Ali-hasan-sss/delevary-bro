@@ -16,12 +16,14 @@ const bodySchema = z
     commissionPercent: z.string().trim().min(1).max(16).optional(),
     orderBaseFee: money.optional(),
     stopFee: money.optional(),
+    waitBlockFee: money.optional(),
   })
   .refine(
     (body) =>
       body.commissionPercent !== undefined ||
       body.orderBaseFee !== undefined ||
-      body.stopFee !== undefined,
+      body.stopFee !== undefined ||
+      body.waitBlockFee !== undefined,
     { message: "empty" },
   );
 
@@ -113,6 +115,7 @@ export function settingsRouter(
    *               commissionPercent: { type: string, example: "20" }
    *               orderBaseFee: { type: string, example: "5000" }
    *               stopFee: { type: string, example: "1000" }
+   *               waitBlockFee: { type: string, example: "10" }
    *     responses:
    *       "200":
    *         description: الإعدادات بعد الحفظ

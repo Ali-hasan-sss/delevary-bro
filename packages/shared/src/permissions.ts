@@ -100,6 +100,11 @@ export const PERMISSIONS = [
     key: "customers.manage",
     description: "Create, update, and delete customers and addresses",
   },
+  { key: "stores.read", description: "Read shops and stores" },
+  {
+    key: "stores.manage",
+    description: "Create, update, and delete shops and stores",
+  },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -144,6 +149,8 @@ export const ROLE_GRANTS = {
     "settings.read",
     "customers.read",
     "customers.manage",
+    "stores.read",
+    "stores.manage",
   ]),
   CAPTAIN: grants([
     "captains.read.own",

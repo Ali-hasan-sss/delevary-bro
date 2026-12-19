@@ -4,6 +4,7 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
   deliveryFeeFromStops,
+  waitingCharge,
   parsePurchaseLines,
   type CustomerDetail,
   type CustomerSearchHit,
@@ -30,7 +31,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   View,
   type KeyboardEvent,
   type LayoutChangeEvent,
@@ -47,14 +47,18 @@ import {
 import { ButtonSpinner, ScreenPlaceholder } from "./loading";
 import { RtlHost } from "./rtl";
 import { apiUrl, appVersion, type Session } from "./session";
-import { theme } from "./theme";
+import { createStyles, useTheme } from "./theme";
 import { Text, TextInput, type TextInputRef } from "./typography";
 
 type ControllerTab = "home" | "orders";
 
 type StatusCounts = Record<OrderStatus, number>;
 
-type DeliveryRates = { orderBaseFee: string; stopFee: string };
+type DeliveryRates = {
+  orderBaseFee: string;
+  stopFee: string;
+  waitBlockFee: string;
+};
 
 const EMPTY_COUNTS = Object.fromEntries(
   ORDER_STATUSES.map((status) => [status, 0]),
@@ -189,6 +193,7 @@ function ControllerMain({
   onCloseCreate: () => void;
   onCreated: () => void;
 }) {
+  const styles = useStyles();
   const { chromeScreen } = useChromeNav();
   const insets = useSafeAreaInsets();
   const showMain = chromeScreen === "main";
@@ -262,6 +267,8 @@ function ControllerDock({
   onOrders: () => void;
   onCreate: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const { exitChromeScreen } = useChromeNav();
   const insets = useSafeAreaInsets();
   const dockBottom = Math.max(insets.bottom, 8) + DOCK_BOTTOM;
@@ -326,6 +333,8 @@ function DockTab({
   badge?: number;
   onPress: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       style={({ pressed }) => [
@@ -376,6 +385,7 @@ function ControllerHome({
   onOpenOrders: () => void;
   onNeedsInvoiceCount: (count: number) => void;
 }) {
+  const styles = useStyles();
   const [counts, setCounts] = useState<StatusCounts>(emptyCounts);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -477,7 +487,7 @@ function ControllerHome({
             {cards.map((card) => (
               <View
                 key={card.key}
-                style={[styles.statCard, toneStyle(card.tone)]}
+                style={[styles.statCard, toneStyle(styles, card.tone)]}
               >
                 <Text style={styles.statValue}>{card.value}</Text>
                 <Text style={styles.statLabel}>{card.label}</Text>
@@ -508,6 +518,8 @@ function ControllerOrders({
   pulse: number;
   onNeedsInvoiceCount: (count: number) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [boardTab, setBoardTab] = useState<OrdersBoardTab>("needsInvoice");
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [counts, setCounts] = useState<StatusCounts>(emptyCounts);
@@ -754,6 +766,11 @@ function ControllerOrders({
                   أجرة التوصيل {order.deliveryFee} ل.س
                 </Text>
               ) : null}
+              {order.waitFee && order.waitFee !== "0" ? (
+                <Text style={styles.orderFee}>
+                  انتظار {order.waitFee} ل.س
+                </Text>
+              ) : null}
               {order.status === "DELIVERED" || order.status === "COMPLETED" ? (
                 <Text
                   style={
@@ -790,6 +807,22 @@ function ControllerOrders({
                       color={theme.primary}
                     />
                     <Text style={styles.actionText}>تعديل المشتريات</Text>
+                  </Pressable>
+                ) : null}
+                {(order.status === "DELIVERED" ||
+                  order.status === "COMPLETED") &&
+                !order.invoiceSent ? (
+                  <Pressable
+                    style={styles.actionButton}
+                    onPress={() => setPurchasesOrder(order)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons
+                      name="time-outline"
+                      size={16}
+                      color={theme.primary}
+                    />
+                    <Text style={styles.actionText}>فترة الانتظار</Text>
                   </Pressable>
                 ) : null}
                 {(order.status === "DELIVERED" ||
@@ -849,6 +882,7 @@ function ControllerOrders({
           onSession={onSession}
           onClose={() => setPurchasesOrder(null)}
           onInvoiceSent={() => void markInvoiceSent(purchasesOrder.id)}
+          onRevised={() => setBoardTick((value) => value + 1)}
         />
       ) : null}
       {editPurchasesOrder ? (
@@ -910,6 +944,8 @@ function CancelOrderModal({
   onClose: () => void;
   onDone: (order: OrderListItem) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -1020,42 +1056,128 @@ function EditPurchasesModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [purchasesText, setPurchasesText] = useState(() =>
     (order.items ?? [])
       .flatMap((item) => parsePurchaseLines(item.description))
       .join("\n"),
   );
+  const [stopCount, setStopCount] = useState(String(order.stopCount));
+  const [externalBaseFee, setExternalBaseFee] = useState(
+    order.externalBaseFee ?? "",
+  );
+  const [waitMinutes, setWaitMinutes] = useState(
+    order.waitMinutes > 0 ? String(order.waitMinutes) : "",
+  );
+  const [rates, setRates] = useState<DeliveryRates | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    void apiFetch(
-      session,
-      `/orders/${order.id}`,
-      { method: "GET" },
-      onSession,
-    ).then(async (response) => {
-      if (!active) {
-        return;
-      }
-      const body: unknown = await response?.json().catch(() => null);
-      if (response?.ok && isDetailBody(body)) {
-        setPurchasesText(
-          body.order.items
-            .flatMap((item) => parsePurchaseLines(item.description))
-            .join("\n"),
-        );
-      }
-      setLoading(false);
-    });
+    void Promise.all([
+      apiFetch(session, "/settings", { method: "GET" }, onSession).then(
+        async (response) => {
+          if (!active || !response?.ok) {
+            return;
+          }
+          const body: unknown = await response.json().catch(() => null);
+          if (!isSettingsBody(body)) {
+            return;
+          }
+          setRates({
+            orderBaseFee: body.settings.orderBaseFee,
+            stopFee: body.settings.stopFee,
+            waitBlockFee: body.settings.waitBlockFee,
+          });
+        },
+      ),
+      apiFetch(session, `/orders/${order.id}`, { method: "GET" }, onSession).then(
+        async (response) => {
+          if (!active) {
+            return;
+          }
+          const body: unknown = response?.ok
+            ? await response.json().catch(() => null)
+            : null;
+          if (isDetailBody(body)) {
+            setPurchasesText(
+              body.order.items
+                .flatMap((item) => parsePurchaseLines(item.description))
+                .join("\n"),
+            );
+            setStopCount(String(body.order.stopCount));
+            setExternalBaseFee(body.order.externalBaseFee ?? "");
+            setWaitMinutes(
+              body.order.waitMinutes > 0 ? String(body.order.waitMinutes) : "",
+            );
+          }
+          setLoading(false);
+        },
+      ),
+    ]);
     return () => {
       active = false;
     };
   }, [order.id, session, onSession]);
 
+  const previewFee = useMemo(() => {
+    if (!rates) {
+      return null;
+    }
+    const stops = Number(stopCount);
+    if (!Number.isInteger(stops) || stops < 1) {
+      return null;
+    }
+    const base =
+      order.kind === "INTERNAL" ? rates.orderBaseFee : externalBaseFee.trim();
+    if (!base) {
+      return null;
+    }
+    try {
+      return deliveryFeeFromStops(base, stops, rates.stopFee);
+    } catch {
+      return null;
+    }
+  }, [order.kind, stopCount, externalBaseFee, rates]);
+
+  const waitPreview = useMemo(() => {
+    if (!rates || !waitMinutes.trim()) {
+      return null;
+    }
+    const minutes = Number(waitMinutes);
+    if (!Number.isInteger(minutes) || minutes < 0) {
+      return null;
+    }
+    try {
+      return waitingCharge(minutes, rates.waitBlockFee);
+    } catch {
+      return null;
+    }
+  }, [waitMinutes, rates]);
+
   async function submit() {
+    const stops = Number(stopCount);
+    if (
+      !stopCount.trim() ||
+      !Number.isInteger(stops) ||
+      stops < 1 ||
+      stops > 100
+    ) {
+      setError("أدخل عدد نقاط توقف من 1 إلى 100");
+      return;
+    }
+    if (order.kind === "EXTERNAL" && !externalBaseFee.trim()) {
+      setError("أدخل السعر الأساسي الخارجي");
+      return;
+    }
+    const minutes = waitMinutes.trim() ? Number(waitMinutes) : 0;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+      setError("فترة الانتظار من 0 إلى 1440 دقيقة");
+      return;
+    }
     setPending(true);
     setError("");
     const response = await apiFetch(
@@ -1064,7 +1186,12 @@ function EditPurchasesModal({
       {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ purchases: purchasesText }),
+        body: JSON.stringify({
+          purchases: purchasesText,
+          stopCount: stops,
+          waitMinutes: minutes,
+          ...(order.kind === "EXTERNAL" ? { externalBaseFee } : {}),
+        }),
       },
       onSession,
     );
@@ -1103,7 +1230,7 @@ function EditPurchasesModal({
         >
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Text style={styles.hint}>
-            كل سطر = بند. يمكن الترك فارغًا ليضيف الكابتن البنود عند الشراء.
+            كل سطر = بند. تتغير الأجرة إذا زاد عدد نقاط التوقف أو نقص.
           </Text>
           <TextInput
             style={[styles.input, styles.textarea]}
@@ -1115,6 +1242,53 @@ function EditPurchasesModal({
             textAlign="right"
             placeholder={"حليب\nخبز"}
           />
+          <Text style={styles.sectionLabel}>عدد نقاط التوقف</Text>
+          <TextInput
+            style={[styles.input, styles.ltrInput]}
+            value={stopCount}
+            onChangeText={setStopCount}
+            editable={!loading && !pending}
+            keyboardType="numeric"
+            textAlign="left"
+            placeholder="مثلاً 1"
+            placeholderTextColor={theme.muted}
+          />
+          <Text style={styles.sectionLabel}>فترة الانتظار بالدقائق</Text>
+          <TextInput
+            style={[styles.input, styles.ltrInput]}
+            value={waitMinutes}
+            onChangeText={setWaitMinutes}
+            editable={!loading && !pending}
+            keyboardType="numeric"
+            textAlign="left"
+            placeholder="اختياري"
+            placeholderTextColor={theme.muted}
+          />
+          <Text style={styles.hint}>
+            أول 5 دقائق مجانية، ثم كل 5 دقائق بسعر{" "}
+            {rates?.waitBlockFee ?? "—"} ل.س.
+            {waitPreview
+              ? ` المحتسب ${waitPreview.billedMinutes} د = ${waitPreview.fee} ل.س.`
+              : ""}
+          </Text>
+          {order.kind === "EXTERNAL" ? (
+            <>
+              <Text style={styles.sectionLabel}>السعر الأساسي الخارجي</Text>
+              <TextInput
+                style={[styles.input, styles.ltrInput]}
+                value={externalBaseFee}
+                onChangeText={setExternalBaseFee}
+                editable={!loading && !pending}
+                keyboardType="numeric"
+                textAlign="left"
+                placeholderTextColor={theme.muted}
+              />
+            </>
+          ) : null}
+          <Text style={styles.hint}>
+            الأجرة الحالية {order.deliveryFee ?? "—"} · المتوقعة{" "}
+            {previewFee ?? "—"}
+          </Text>
           <Pressable
             style={[styles.submit, pending ? styles.submitBusy : null]}
             disabled={pending || loading}
@@ -1140,18 +1314,27 @@ function PurchasesModal({
   onSession,
   onClose,
   onInvoiceSent,
+  onRevised,
 }: {
   order: OrderListItem;
   session: Session;
   onSession: (session: Session) => void;
   onClose: () => void;
   onInvoiceSent?: () => void;
+  onRevised?: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [shareNote, setShareNote] = useState("");
   const [invoiceMarked, setInvoiceMarked] = useState(false);
+  const [waitMinutes, setWaitMinutes] = useState(
+    order.waitMinutes > 0 ? String(order.waitMinutes) : "",
+  );
+  const [rates, setRates] = useState<DeliveryRates | null>(null);
+  const [waitBusy, setWaitBusy] = useState(false);
   const invoiceSent =
     invoiceMarked || detail?.invoiceSent || order.invoiceSent;
   const deliveredOrCompleted =
@@ -1161,30 +1344,66 @@ function PurchasesModal({
   useEffect(() => {
     let active = true;
     setInvoiceMarked(false);
-    void apiFetch(
-      session,
-      `/orders/${order.id}`,
-      { method: "GET" },
-      onSession,
-    ).then(async (response) => {
-      if (!active) {
-        return;
-      }
-      if (!response) {
-        setError("تعذر الاتصال بالخادم");
-        return;
-      }
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok || !isDetailBody(body)) {
-        setError(messageOf(body));
-        return;
-      }
-      setDetail(body.order);
-    });
+    void Promise.all([
+      apiFetch(session, "/settings", { method: "GET" }, onSession).then(
+        async (response) => {
+          if (!active || !response?.ok) {
+            return;
+          }
+          const body: unknown = await response.json().catch(() => null);
+          if (!isSettingsBody(body)) {
+            return;
+          }
+          setRates({
+            orderBaseFee: body.settings.orderBaseFee,
+            stopFee: body.settings.stopFee,
+            waitBlockFee: body.settings.waitBlockFee,
+          });
+        },
+      ),
+      apiFetch(
+        session,
+        `/orders/${order.id}`,
+        { method: "GET" },
+        onSession,
+      ).then(async (response) => {
+        if (!active) {
+          return;
+        }
+        if (!response) {
+          setError("تعذر الاتصال بالخادم");
+          return;
+        }
+        const body: unknown = await response.json().catch(() => null);
+        if (!response.ok || !isDetailBody(body)) {
+          setError(messageOf(body));
+          return;
+        }
+        setDetail(body.order);
+        setWaitMinutes(
+          body.order.waitMinutes > 0 ? String(body.order.waitMinutes) : "",
+        );
+      }),
+    ]);
     return () => {
       active = false;
     };
   }, [order.id, session, onSession]);
+
+  const waitPreview = useMemo(() => {
+    if (!rates) {
+      return null;
+    }
+    const minutes = waitMinutes.trim() ? Number(waitMinutes) : 0;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+      return null;
+    }
+    try {
+      return waitingCharge(minutes, rates.waitBlockFee);
+    } catch {
+      return null;
+    }
+  }, [rates, waitMinutes]);
 
   const items = detail?.items ?? order.items ?? [];
   const deliveryFee = detail?.deliveryFee ?? order.deliveryFee;
@@ -1195,22 +1414,66 @@ function PurchasesModal({
       items.reduce((sum, item) => sum + Number(item.lineAmount || 0), 0),
     );
 
+  async function saveWait(): Promise<OrderDetail | null> {
+    const minutes = waitMinutes.trim() ? Number(waitMinutes) : 0;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+      setError("فترة الانتظار من 0 إلى 1440 دقيقة");
+      return null;
+    }
+    if (detail && minutes === detail.waitMinutes) {
+      return detail;
+    }
+    setWaitBusy(true);
+    setError("");
+    const response = await apiFetch(
+      session,
+      `/orders/${order.id}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ waitMinutes: minutes }),
+      },
+      onSession,
+    );
+    const body: unknown = await response?.json().catch(() => null);
+    setWaitBusy(false);
+    if (!response?.ok || !isDetailBody(body)) {
+      setError(messageOf(body));
+      return null;
+    }
+    setDetail(body.order);
+    onRevised?.();
+    return body.order;
+  }
+
   async function sendInvoice() {
-    setShareBusy(true);
     setShareNote("");
+    const saved = await saveWait();
+    if (!saved) {
+      return;
+    }
+    const savedItems = saved.items;
+    const savedPurchases =
+      saved.itemsSubtotal ??
+      String(
+        savedItems.reduce((sum, item) => sum + Number(item.lineAmount || 0), 0),
+      );
+    setShareBusy(true);
     setError("");
     try {
       const note = await sendInvoiceViaWhatsApp({
         code: order.code,
-        customerName: detail?.customerName ?? order.customerName,
-        customerPhone: detail?.customerPhone ?? order.customerPhone,
-        items: items.map((item) => ({
+        customerName: saved.customerName,
+        customerPhone: saved.customerPhone,
+        items: savedItems.map((item) => ({
           description: item.description,
           lineAmount: item.lineAmount,
         })),
-        purchasesTotal,
-        deliveryFee,
-        customerTotal,
+        purchasesTotal: savedPurchases,
+        waitFee: saved.waitFee,
+        waitMinutes: saved.waitMinutes,
+        deliveryFee: saved.deliveryFee,
+        customerTotal: saved.customerTotal,
       });
       setShareNote(note);
       setInvoiceMarked(true);
@@ -1226,9 +1489,35 @@ function PurchasesModal({
     }
   }
 
+  const shownWaitFee =
+    canSendInvoice && waitPreview ? waitPreview.fee : detail?.waitFee;
+  const shownBilledMinutes =
+    canSendInvoice && waitPreview
+      ? waitPreview.billedMinutes
+      : detail && detail.waitMinutes > 5
+        ? Math.floor((detail.waitMinutes - 5) / 5) * 5
+        : 0;
+  const shownTotal =
+    canSendInvoice && waitPreview && detail?.customerTotal
+      ? String(
+          Number(detail.customerTotal) -
+            Number(detail.waitFee || "0") +
+            Number(waitPreview.fee),
+        )
+      : customerTotal;
+  const typedMinutes = waitMinutes.trim() ? Number(waitMinutes) : 0;
+  const waitDirty =
+    !!detail &&
+    Number.isInteger(typedMinutes) &&
+    typedMinutes !== detail.waitMinutes;
+
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <RtlHost style={styles.modalScreen}>
+      <KeyboardAvoidingView
+        style={styles.modalScreen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <View style={styles.modalHeader}>
           <Text style={styles.modalTitle} numberOfLines={1}>
             مشتريات {order.code}
@@ -1266,6 +1555,15 @@ function PurchasesModal({
               <Text style={styles.invoiceLabel}>مجموع المشتريات</Text>
               <Text style={styles.invoiceValue}>{purchasesTotal}</Text>
             </View>
+            {shownWaitFee && shownWaitFee !== "0" ? (
+              <View style={styles.invoiceRow}>
+                <Text style={styles.invoiceLabel}>
+                  انتظار
+                  {shownBilledMinutes > 0 ? ` (${shownBilledMinutes} د)` : ""}
+                </Text>
+                <Text style={styles.invoiceValue}>{shownWaitFee}</Text>
+              </View>
+            ) : null}
             <View style={styles.invoiceRow}>
               <Text style={styles.invoiceLabel}>أجرة التوصيل</Text>
               <Text style={styles.invoiceValue}>{deliveryFee ?? "—"}</Text>
@@ -1273,10 +1571,46 @@ function PurchasesModal({
             <View style={[styles.invoiceRow, styles.invoiceTotal]}>
               <Text style={styles.invoiceTotalLabel}>الإجمالي</Text>
               <Text style={styles.invoiceTotalValue}>
-                {customerTotal ?? "—"} ل.س
+                {shownTotal ?? "—"} ل.س
               </Text>
             </View>
           </View>
+          {canSendInvoice ? (
+            <>
+              <Text style={styles.sectionLabel}>فترة الانتظار بالدقائق</Text>
+              <TextInput
+                style={[styles.input, styles.ltrInput]}
+                value={waitMinutes}
+                onChangeText={setWaitMinutes}
+                editable={!waitBusy && !shareBusy}
+                keyboardType="numeric"
+                textAlign="left"
+                placeholder="اختياري"
+                placeholderTextColor={theme.muted}
+              />
+              <Text style={styles.hint}>
+                أول 5 دقائق مجانية، ثم كل 5 دقائق بسعر{" "}
+                {rates?.waitBlockFee ?? "—"} ل.س.
+                {waitPreview
+                  ? ` المحتسب ${waitPreview.billedMinutes} د = ${waitPreview.fee} ل.س.`
+                  : ""}
+              </Text>
+              {waitDirty ? (
+                <Pressable
+                  style={[styles.submit, waitBusy ? styles.submitBusy : null]}
+                  disabled={waitBusy || shareBusy}
+                  onPress={() => void saveWait()}
+                  accessibilityRole="button"
+                >
+                  {waitBusy ? (
+                    <ButtonSpinner light />
+                  ) : (
+                    <Text style={styles.submitText}>حفظ الانتظار</Text>
+                  )}
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
           {shareNote ? <Text style={styles.hint}>{shareNote}</Text> : null}
           {canSendInvoice ? (
             <Pressable
@@ -1284,7 +1618,7 @@ function PurchasesModal({
                 styles.whatsappSubmit,
                 shareBusy ? styles.submitBusy : null,
               ]}
-              disabled={shareBusy || items.length === 0}
+              disabled={shareBusy || waitBusy || items.length === 0}
               onPress={() => void sendInvoice()}
               accessibilityRole="button"
               accessibilityState={{ busy: shareBusy, disabled: shareBusy }}
@@ -1306,6 +1640,7 @@ function PurchasesModal({
             <Text style={styles.invoiceSent}>تم إرسال الفاتورة</Text>
           ) : null}
         </ScrollView>
+      </KeyboardAvoidingView>
       </RtlHost>
     </Modal>
   );
@@ -1347,6 +1682,8 @@ function CreateOrderModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -1410,6 +1747,7 @@ function CreateOrderModal({
         setRates({
           orderBaseFee: body.settings.orderBaseFee,
           stopFee: body.settings.stopFee,
+          waitBlockFee: body.settings.waitBlockFee,
         });
       },
     );
@@ -2455,8 +2793,9 @@ const Field = forwardRef(function Field(
   },
   ref: Ref<View>,
 ) {
+  const styles = useStyles();
   return (
-    <View ref={ref} collapsable={false} style={styles.field} onLayout={onLayout}>
+    <View ref={ref as never} collapsable={false} style={styles.field} onLayout={onLayout}>
       <Text style={styles.fieldLabel}>{label}</Text>
       {children}
       {error ? (
@@ -2468,17 +2807,25 @@ const Field = forwardRef(function Field(
   );
 });
 
-function toneStyle(tone: "warm" | "soft" | "ok" | "danger") {
+function toneStyle(
+  sheet: {
+    toneWarm: object;
+    toneSoft: object;
+    toneOk: object;
+    toneDanger: object;
+  },
+  tone: "warm" | "soft" | "ok" | "danger",
+) {
   if (tone === "warm") {
-    return styles.toneWarm;
+    return sheet.toneWarm;
   }
   if (tone === "ok") {
-    return styles.toneOk;
+    return sheet.toneOk;
   }
   if (tone === "danger") {
-    return styles.toneDanger;
+    return sheet.toneDanger;
   }
-  return styles.toneSoft;
+  return sheet.toneSoft;
 }
 
 function messageOf(body: unknown): string {
@@ -2538,7 +2885,9 @@ function isDetailBody(body: unknown): body is { order: OrderDetail } {
 
 function isSettingsBody(
   body: unknown,
-): body is { settings: { orderBaseFee: string; stopFee: string } } {
+): body is {
+  settings: { orderBaseFee: string; stopFee: string; waitBlockFee: string };
+} {
   return (
     !!body &&
     typeof body === "object" &&
@@ -2546,7 +2895,9 @@ function isSettingsBody(
     !!body.settings &&
     typeof body.settings === "object" &&
     "orderBaseFee" in body.settings &&
-    "stopFee" in body.settings
+    "stopFee" in body.settings &&
+    "waitBlockFee" in body.settings &&
+    typeof body.settings.waitBlockFee === "string"
   );
 }
 
@@ -2554,7 +2905,7 @@ const FAB_SIZE = 64;
 const DOCK_HEIGHT = 72;
 const DOCK_BOTTOM = 18;
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   screen: { flex: 1, backgroundColor: theme.background, direction: "rtl" },
   controllerMainPane: { flex: 1 },
   chromeHidden: { opacity: 0 },
@@ -2579,13 +2930,13 @@ const styles = StyleSheet.create({
     width: "100%",
     borderRadius: 20,
     padding: 20,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     gap: 4,
     alignItems: "stretch",
   },
   totalLabel: {
     width: "100%",
-    color: "#FFEDD5",
+    color: theme.onPrimarySoft,
     fontSize: 14,
     fontWeight: "600",
     writingDirection: "rtl",
@@ -2601,7 +2952,7 @@ const styles = StyleSheet.create({
   },
   totalHint: {
     width: "100%",
-    color: "#FED7AA",
+    color: theme.onPrimaryMuted,
     fontSize: 13,
     writingDirection: "rtl",
     textAlign: "right",
@@ -2623,9 +2974,9 @@ const styles = StyleSheet.create({
     gap: 4,
     alignItems: "stretch",
   },
-  toneWarm: { backgroundColor: "#FFF7ED" },
+  toneWarm: { backgroundColor: theme.warmBg },
   toneSoft: { backgroundColor: theme.surface },
-  toneOk: { backgroundColor: "#ECFDF5" },
+  toneOk: { backgroundColor: theme.okBg },
   toneDanger: { backgroundColor: theme.dangerBg },
   statValue: {
     width: "100%",
@@ -2673,7 +3024,7 @@ const styles = StyleSheet.create({
   badge: {
     flexShrink: 0,
     borderRadius: 999,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -2730,7 +3081,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surface,
   },
   boardTabOn: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderColor: theme.primary,
   },
   alertDot: {
@@ -2740,7 +3091,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#DC2626",
+    backgroundColor: theme.dangerStrong,
     borderWidth: 1.5,
     borderColor: theme.surface,
   },
@@ -2757,10 +3108,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.surfaceMuted,
     alignItems: "center",
   },
-  countPillOn: { backgroundColor: theme.primary },
+  countPillOn: { backgroundColor: theme.primaryButton },
   countPillText: {
     color: theme.muted,
     fontSize: 11,
@@ -2771,7 +3122,7 @@ const styles = StyleSheet.create({
   countPillTextOn: { color: theme.onPrimary },
   invoiceSent: {
     width: "100%",
-    color: "#166534",
+    color: theme.okFg,
     fontSize: 12,
     fontWeight: "700",
     writingDirection: "rtl",
@@ -2799,21 +3150,21 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
   actionPrimary: {
-    backgroundColor: "#25D366",
-    borderColor: "#25D366",
+    backgroundColor: theme.whatsapp,
+    borderColor: theme.whatsapp,
   },
   actionDanger: {
     backgroundColor: theme.dangerBg,
-    borderColor: "#FECACA",
+    borderColor: theme.dangerBorder,
   },
   actionSent: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderColor: theme.primary,
   },
   actionText: {
@@ -2940,7 +3291,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.border,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
   },
   purchaseDesc: {
     flex: 1,
@@ -2961,7 +3312,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.accent,
     borderRadius: 12,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: theme.warmBg,
     padding: 12,
     gap: 8,
   },
@@ -2989,7 +3340,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#FDE68A",
+    borderTopColor: theme.warmBorder,
   },
   invoiceTotalLabel: {
     color: theme.text,
@@ -3058,7 +3409,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     backgroundColor: theme.surface,
-    shadowColor: "#171717",
+    shadowColor: theme.shadow,
     shadowOpacity: 0.14,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
@@ -3086,7 +3437,7 @@ const styles = StyleSheet.create({
     height: 18,
     paddingHorizontal: 4,
     borderRadius: 999,
-    backgroundColor: "#DC2626",
+    backgroundColor: theme.dangerStrong,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
@@ -3094,7 +3445,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   dockBadgeText: {
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontSize: 10,
     fontWeight: "800",
     lineHeight: 14,
@@ -3118,7 +3469,7 @@ const styles = StyleSheet.create({
     width: FAB_SIZE,
     height: FAB_SIZE,
     borderRadius: FAB_SIZE / 2,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 4,
@@ -3129,7 +3480,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 12,
   },
-  fabPressed: { backgroundColor: "#9A3412" },
+  fabPressed: { backgroundColor: theme.primaryPressed },
   modalScreen: { flex: 1, backgroundColor: theme.background, direction: "rtl" },
   modalHeader: {
     paddingTop: Platform.OS === "ios" ? 56 : 24,
@@ -3160,7 +3511,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: theme.surfaceMuted,
   },
   modalBody: {
     padding: 20,
@@ -3241,7 +3592,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#FFEDD5",
+    backgroundColor: theme.warmBg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3290,7 +3641,7 @@ const styles = StyleSheet.create({
   },
   addressPickOn: {
     borderColor: theme.primary,
-    backgroundColor: "#FFEDD5",
+    backgroundColor: theme.warmBg,
   },
   addressPickTitle: {
     color: theme.text,
@@ -3317,7 +3668,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   kindChipOn: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderColor: theme.primary,
   },
   kindChipText: {
@@ -3338,7 +3689,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     height: 52,
     borderRadius: 14,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3346,7 +3697,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     minHeight: 52,
     borderRadius: 14,
-    backgroundColor: "#25D366",
+    backgroundColor: theme.whatsapp,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -3362,4 +3713,4 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
     lineHeight: 22,
   },
-});
+}));

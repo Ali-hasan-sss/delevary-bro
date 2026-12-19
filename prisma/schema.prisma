@@ -204,10 +204,91 @@ model User {
   auditEvents            AuditEvent[]
   settingsUpdated        CompanySettings[]
   customersCreated       Customer[]               @relation("CustomerCreatedBy")
+  storesCreated          Store[]                  @relation("StoreCreatedBy")
   expoPushTokens         ExpoPushToken[]
 
   @@index([status])
   @@map("users")
+}
+
+enum StoreKind {
+  RESTAURANT
+  CAFE
+  BAKERY
+  SWEETS
+  FAST_FOOD
+  VEGETABLES
+  FRUIT
+  GROCERY
+  SUPERMARKET
+  BUTCHER
+  POULTRY
+  FISH
+  DAIRY
+  NUTS
+  SPICES
+  CARS
+  CAR_PARTS
+  TIRES
+  CAR_WASH
+  MOTORCYCLE
+  BICYCLES
+  GAS_STATION
+  PHARMACY
+  CLINIC
+  DENTAL
+  VET
+  PETS
+  CLOTHING
+  SHOES
+  BAGS
+  JEWELRY
+  PERFUME
+  OPTICS
+  ELECTRONICS
+  PHONES
+  APPLIANCES
+  FURNITURE
+  HARDWARE
+  BUILDING
+  PAINT
+  ELECTRIC
+  PLUMBING
+  HOUSEHOLD
+  BOOKS
+  STATIONERY
+  TOYS
+  SPORTS
+  BABY
+  GIFTS
+  FLOWERS
+  LAUNDRY
+  BARBER
+  BEAUTY
+  PRINTING
+  PHOTO
+  WHOLESALE
+  MALL
+  OTHER
+
+  @@map("store_kind")
+}
+
+model Store {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String    @db.VarChar(160)
+  kind        StoreKind
+  addressLine String    @map("address_line") @db.VarChar(500)
+  phone       String?   @db.VarChar(32)
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy User @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([kind])
+  @@index([name])
+  @@map("stores")
 }
 
 model Customer {
@@ -429,6 +510,7 @@ model CompanySettings {
   commissionRate         Decimal  @default(0.200000) @map("commission_rate") @db.Decimal(7, 6)
   orderBaseFee           Decimal  @default(0) @map("order_base_fee") @db.Decimal(18, 0)
   stopFee                Decimal  @default(0) @map("stop_fee") @db.Decimal(18, 0)
+  waitBlockFee           Decimal  @default(10) @map("wait_block_fee") @db.Decimal(18, 0)
   updatedById            String?  @map("updated_by_id") @db.Uuid
   updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -491,6 +573,7 @@ model Order {
   status            OrderStatus @default(DRAFT)
   kind              OrderKind   @default(INTERNAL)
   stopCount         Int         @default(1) @map("stop_count")
+  waitMinutes       Int         @default(0) @map("wait_minutes")
   externalBaseFee   Decimal?    @map("external_base_fee") @db.Decimal(18, 0)
   customerName      String?     @map("customer_name") @db.VarChar(160)
   customerPhone     String      @map("customer_phone") @db.VarChar(32)
@@ -591,6 +674,7 @@ model OrderFinancialSnapshot {
   sequence               Int
   currencyCode           String   @map("currency_code") @db.VarChar(3)
   itemsSubtotal          Decimal  @map("items_subtotal") @db.Decimal(18, 0)
+  waitFee                Decimal  @default(0) @map("wait_fee") @db.Decimal(18, 0)
   deliveryFee            Decimal  @map("delivery_fee") @db.Decimal(18, 0)
   customerTotal          Decimal  @map("customer_total") @db.Decimal(18, 0)
   commissionRate         Decimal  @map("commission_rate") @db.Decimal(7, 6)

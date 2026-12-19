@@ -3,6 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "main": "index.js",
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "expo-application",
+        "expo-intent-launcher",
+        "whatsapp-share"
+      ]
+    }
+  },
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",

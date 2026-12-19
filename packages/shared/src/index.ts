@@ -48,6 +48,7 @@ export {
   calculateCommission,
   customerTotal,
   deliveryFeeFromStops,
+  waitingCharge,
   sumAmounts,
 } from "./money.js";
 export {
@@ -116,3 +117,5 @@ export type {
   CustomerPhoneView,
   CustomerSearchHit,
 } from "./customers.js";
+export { STORE_KINDS, STORE_KIND_LABELS, isStoreKind } from "./stores.js";
+export type { StoreKind, StoreView } from "./stores.js";

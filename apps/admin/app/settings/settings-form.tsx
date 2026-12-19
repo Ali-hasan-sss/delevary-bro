@@ -6,16 +6,19 @@ export function SettingsForm({
   commissionPercent,
   orderBaseFee,
   stopFee,
+  waitBlockFee,
   canManage,
 }: {
   commissionPercent: string;
   orderBaseFee: string;
   stopFee: string;
+  waitBlockFee: string;
   canManage: boolean;
 }) {
   const [percent, setPercent] = useState(commissionPercent);
   const [baseFee, setBaseFee] = useState(orderBaseFee);
   const [perStop, setPerStop] = useState(stopFee);
+  const [waitFee, setWaitFee] = useState(waitBlockFee);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [pending, setPending] = useState(false);
@@ -35,6 +38,7 @@ export function SettingsForm({
         commissionPercent: percent,
         orderBaseFee: baseFee,
         stopFee: perStop,
+        waitBlockFee: waitFee,
       }),
     }).catch(() => null);
     const body: unknown = await response?.json().catch(() => null);
@@ -70,6 +74,9 @@ export function SettingsForm({
       if (typeof settings.stopFee === "string") {
         setPerStop(settings.stopFee);
       }
+      if (typeof settings.waitBlockFee === "string") {
+        setWaitFee(settings.waitBlockFee);
+      }
     }
     setSaved("حُفظت إعدادات العمولة وأجرة التوصيل");
   }
@@ -81,7 +88,7 @@ export function SettingsForm({
           <h1>الإعدادات</h1>
           <p className="lede">
             نسبة عمولة واحدة من أجرة التوصيل، والسعر الأساسي وسعر نقطة التوقف للطلبات
-            الداخلية. تغييرها لا يغيّر اللقطات السابقة.
+            الداخلية، وثمن كل 5 دقائق انتظار. تغييرها لا يغيّر اللقطات السابقة.
           </p>
         </div>
       </div>
@@ -116,6 +123,17 @@ export function SettingsForm({
               disabled={!canManage || pending}
               onChange={(event) => setPerStop(event.target.value)}
             />
+          </label>
+          <label className="field">
+            ثمن كل 5 دقائق انتظار
+            <input
+              inputMode="numeric"
+              dir="ltr"
+              value={waitFee}
+              disabled={!canManage || pending}
+              onChange={(event) => setWaitFee(event.target.value)}
+            />
+            <span className="meta">أول 5 دقائق مجانية. الافتراضي 10 ل.س.</span>
           </label>
           {error ? (
             <p className="field-error" role="alert">

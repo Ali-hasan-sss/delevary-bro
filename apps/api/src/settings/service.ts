@@ -27,6 +27,7 @@ export type CompanySettingsView = {
   commissionPercent: string;
   orderBaseFee: string;
   stopFee: string;
+  waitBlockFee: string;
 };
 
 function percentOf(rate: { toFixed: (digits: number) => string }): string {
@@ -53,11 +54,13 @@ function viewOf(row: {
   commissionRate: { toFixed: (digits: number) => string };
   orderBaseFee: { toFixed: (digits: number) => string };
   stopFee: { toFixed: (digits: number) => string };
+  waitBlockFee: { toFixed: (digits: number) => string };
 }): CompanySettingsView {
   return {
     commissionPercent: percentOf(row.commissionRate),
     orderBaseFee: pounds(row.orderBaseFee),
     stopFee: pounds(row.stopFee),
+    waitBlockFee: pounds(row.waitBlockFee),
   };
 }
 
@@ -79,12 +82,14 @@ export function createSettingsService(options: { prisma: PrismaClient }) {
         commissionPercent?: string;
         orderBaseFee?: string;
         stopFee?: string;
+        waitBlockFee?: string;
       },
     ): Promise<CompanySettingsView> {
       const data: {
         commissionRate?: string;
         orderBaseFee?: string;
         stopFee?: string;
+        waitBlockFee?: string;
         updatedById: string;
       } = { updatedById: actor.id };
       if (input.commissionPercent !== undefined) {
@@ -100,10 +105,17 @@ export function createSettingsService(options: { prisma: PrismaClient }) {
       if (input.stopFee !== undefined) {
         data.stopFee = assertFee(input.stopFee, "تحقق من سعر نقطة التوقف");
       }
+      if (input.waitBlockFee !== undefined) {
+        data.waitBlockFee = assertFee(
+          input.waitBlockFee,
+          "تحقق من ثمن الانتظار",
+        );
+      }
       if (
         data.commissionRate === undefined &&
         data.orderBaseFee === undefined &&
-        data.stopFee === undefined
+        data.stopFee === undefined &&
+        data.waitBlockFee === undefined
       ) {
         throw new SettingsError("invalid_fee", "لا يوجد ما يُحفظ");
       }
@@ -127,7 +139,11 @@ export function createSettingsService(options: { prisma: PrismaClient }) {
             },
           });
         }
-        if (data.orderBaseFee !== undefined || data.stopFee !== undefined) {
+        if (
+          data.orderBaseFee !== undefined ||
+          data.stopFee !== undefined ||
+          data.waitBlockFee !== undefined
+        ) {
           await tx.auditEvent.create({
             data: {
               actorId: actor.id,
@@ -137,6 +153,7 @@ export function createSettingsService(options: { prisma: PrismaClient }) {
               metadata: {
                 orderBaseFee: data.orderBaseFee ?? pounds(row.orderBaseFee),
                 stopFee: data.stopFee ?? pounds(row.stopFee),
+                waitBlockFee: data.waitBlockFee ?? pounds(row.waitBlockFee),
               },
             },
           });

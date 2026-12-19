@@ -538,6 +538,34 @@ describe("orders and dispatch", () => {
       .set("authorization", `Bearer ${admin}`);
     expect(still.body.order.status).toBe("DELIVERED");
     expect(still.body.order.timeline.length).toBeGreaterThanOrEqual(4);
+    const waited = await request(app)
+      .patch(`/orders/${created.body.order.id}`)
+      .set("authorization", `Bearer ${admin}`)
+      .send({ waitMinutes: 35 });
+    expect(waited.status).toBe(200);
+    expect(waited.body.order.status).toBe("DELIVERED");
+    expect(waited.body.order.waitMinutes).toBe(35);
+    const settings = await prisma.companySettings.findUniqueOrThrow({
+      where: { id: COMPANY_SETTINGS_ID },
+    });
+    const waitFee =
+      Math.floor((35 - 5) / 5) * Number(settings.waitBlockFee.toFixed(0));
+    expect(waited.body.order.waitFee).toBe(String(waitFee));
+    expect(waited.body.order.customerTotal).toBe(String(7500 + waitFee));
+    const purchasesBlocked = await request(app)
+      .patch(`/orders/${created.body.order.id}`)
+      .set("authorization", `Bearer ${admin}`)
+      .send({ purchases: "حليب\nخبز", waitMinutes: 35 });
+    expect(purchasesBlocked.status).toBe(409);
+    const marked = await request(app)
+      .post(`/orders/${created.body.order.id}/invoice-sent`)
+      .set("authorization", `Bearer ${admin}`);
+    expect(marked.status).toBe(200);
+    const afterInvoice = await request(app)
+      .patch(`/orders/${created.body.order.id}`)
+      .set("authorization", `Bearer ${admin}`)
+      .send({ waitMinutes: 10 });
+    expect(afterInvoice.status).toBe(409);
   });
 
   it("keeps manual assign and release behind their permissions", async () => {
@@ -864,7 +892,10 @@ describe("orders and dispatch", () => {
       .patch(`/orders/${created.body.order.id}`)
       .set("authorization", `Bearer ${admin}`)
       .send({ purchases: "حليب\nخبز\nبيض\nجبن\nزيت\nشاي", stopCount: 2 });
-    expect(cutStops.status).toBe(400);
+    expect(cutStops.status).toBe(200);
+    expect(cutStops.body.order.stopCount).toBe(2);
+    expect(cutStops.body.order.deliveryFee).toBe("6000");
+    expect(cutStops.body.order.status).toBe("ASSIGNED");
     const again = await request(app)
       .post(`/orders/${created.body.order.id}/purchase`)
       .set("authorization", `Bearer ${captain}`)
@@ -879,8 +910,8 @@ describe("orders and dispatch", () => {
     expect(again.status).toBe(200);
     expect(again.body.order.status).toBe("ON_THE_WAY");
     expect(again.body.order.itemsSubtotal).toBe("11300");
-    expect(again.body.order.customerTotal).toBe("18300");
-    expect(again.body.order.deliveryFee).toBe("7000");
+    expect(again.body.order.customerTotal).toBe("17300");
+    expect(again.body.order.deliveryFee).toBe("6000");
     const cancelled = await request(app)
       .post(`/orders/${created.body.order.id}/cancel`)
       .set("authorization", `Bearer ${admin}`)

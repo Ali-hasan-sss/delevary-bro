@@ -1,7 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
-import * as Application from "expo-application";
-import * as IntentLauncher from "expo-intent-launcher";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -10,13 +8,12 @@ import {
   Modal,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { apiUrl } from "./session";
-import { theme } from "./theme";
+import { createStyles, useTheme } from "./theme";
 
 type Policy = {
   minVersion: string;
@@ -118,21 +115,24 @@ async function fetchPolicy(): Promise<Policy | null> {
   }
 }
 
+async function startAndroidActivity(
+  action: string,
+  params?: { data?: string; type?: string; flags?: number },
+): Promise<void> {
+  const IntentLauncher = await import("expo-intent-launcher");
+  await IntentLauncher.startActivityAsync(action, params);
+}
+
 async function openUnknownSourcesSettings(): Promise<void> {
-  const pkg = (
-    Application.applicationId ||
-    Constants.expoConfig?.android?.package ||
-    ""
-  ).trim();
+  const pkg = (Constants.expoConfig?.android?.package || "").trim();
   const data = pkg ? `package:${pkg}` : undefined;
   const attempts = [
-    IntentLauncher.ActivityAction.MANAGE_UNKNOWN_APP_SOURCES,
     "android.settings.MANAGE_UNKNOWN_APP_SOURCES",
-    IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS,
+    "android.settings.APPLICATION_DETAILS_SETTINGS",
   ];
   for (const action of attempts) {
     try {
-      await IntentLauncher.startActivityAsync(action, { data });
+      await startAndroidActivity(action, { data });
       return;
     } catch {
       // try the next settings screen
@@ -158,7 +158,7 @@ async function openAndroidApkInstaller(localApkUri: string): Promise<boolean> {
   });
   const startedAt = Date.now();
   try {
-    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+    await startAndroidActivity("android.intent.action.VIEW", {
       data: contentUri,
       type: APK_MIME,
       flags: FLAG_GRANT_READ_URI_PERMISSION,
@@ -240,6 +240,7 @@ function VersionRows({
   targetLabel: string;
   target: string;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.versions}>
       <View style={styles.versionRow}>
@@ -324,6 +325,8 @@ function useInstaller() {
 }
 
 export function ForceUpdateGate() {
+  const theme = useTheme();
+  const styles = useStyles();
   const current = currentAppVersion();
   const [blocked, setBlocked] = useState(false);
   const [required, setRequired] = useState("");
@@ -405,6 +408,7 @@ export function ForceUpdateGate() {
 }
 
 export function OptionalUpdateBanner() {
+  const styles = useStyles();
   const current = currentAppVersion();
   const [visible, setVisible] = useState(false);
   const [version, setVersion] = useState("");
@@ -486,6 +490,7 @@ export function OptionalUpdateBanner() {
 }
 
 export function ManualUpdateModal({ onClose }: { onClose: () => void }) {
+  const styles = useStyles();
   const current = currentAppVersion();
   const [latest, setLatest] = useState("");
   const [notes, setNotes] = useState("");
@@ -544,7 +549,7 @@ export function ManualUpdateModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   overlay: {
     flex: 1,
     backgroundColor: theme.background,
@@ -553,7 +558,7 @@ const styles = StyleSheet.create({
   },
   scrim: {
     flex: 1,
-    backgroundColor: "rgba(23,23,23,0.45)",
+    backgroundColor: theme.scrim,
     justifyContent: "center",
     padding: 20,
   },
@@ -600,7 +605,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   primary: {
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     borderRadius: 12,
     minHeight: 46,
     alignItems: "center",
@@ -626,9 +631,9 @@ const styles = StyleSheet.create({
     marginTop: 8,
     padding: 12,
     borderRadius: 14,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderWidth: 1,
-    borderColor: "#FDBA74",
+    borderColor: theme.warmBorder,
     gap: 8,
   },
   bannerTitle: {
@@ -637,4 +642,4 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   bannerActions: { flexDirection: "row", gap: 8 },
-});
+}));

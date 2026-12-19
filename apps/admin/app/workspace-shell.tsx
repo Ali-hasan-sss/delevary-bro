@@ -11,6 +11,7 @@ import {
   MapTrifold,
   Package,
   SignOut,
+  Storefront,
   Users,
   Wallet,
 } from "@phosphor-icons/react";
@@ -38,8 +39,10 @@ export function WorkspaceShell({
         ? { title: "الطلبات", subtitle: "متابعة الطلبات وإسنادها" }
         : path.startsWith("/map")
           ? { title: "توزع الكباتن", subtitle: "خريطة مباشرة لمواقع الكباتن" }
-          : path.startsWith("/customers")
+            : path.startsWith("/customers")
             ? { title: "الزبائن", subtitle: "الحسابات والعناوين والطلبات" }
+            : path.startsWith("/stores")
+              ? { title: "المحلات والمتاجر", subtitle: "العناوين والأنواع وأرقام الهاتف" }
             : path.startsWith("/staff") || path.startsWith("/captains")
               ? { title: "الموظفون", subtitle: "الحسابات والعهدة والحدود" }
               : path.startsWith("/equipment")
@@ -61,6 +64,9 @@ export function WorkspaceShell({
       : []),
     ...(user.permissions.includes("customers.read")
       ? [{ href: "/customers", label: "الزبائن", icon: AddressBook }]
+      : []),
+    ...(user.permissions.includes("stores.read")
+      ? [{ href: "/stores", label: "المحلات والمتاجر", icon: Storefront }]
       : []),
     ...(user.permissions.includes("staff.read") ||
     user.permissions.includes("captains.read")

@@ -173,11 +173,12 @@ const definition = {
       },
       CompanySettings: {
         type: "object",
-        required: ["commissionPercent", "orderBaseFee", "stopFee"],
+        required: ["commissionPercent", "orderBaseFee", "stopFee", "waitBlockFee"],
         properties: {
           commissionPercent: { type: "string", example: "20" },
           orderBaseFee: { type: "string", example: "5000" },
           stopFee: { type: "string", example: "1000" },
+          waitBlockFee: { type: "string", example: "10" },
         },
       },
       OrderPreview: {

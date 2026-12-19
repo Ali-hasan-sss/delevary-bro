@@ -11,6 +11,8 @@ export type InvoiceShareInput = {
   customerPhone: string;
   items: InvoiceShareItem[];
   purchasesTotal: string;
+  waitFee?: string | null;
+  waitMinutes?: number;
   deliveryFee: string | null;
   customerTotal: string | null;
 };
@@ -145,6 +147,8 @@ export async function renderInvoiceImage(
     itemLines.length === 0
       ? 52
       : itemLines.reduce((sum, row) => sum + row.rowHeight, 0);
+  const showWait = Boolean(input.waitFee && input.waitFee !== "0");
+  const summaryH = showWait ? 196 : 148;
   const height =
     pad +
     20 +
@@ -153,7 +157,7 @@ export async function renderInvoiceImage(
     40 +
     tableBodyHeight +
     24 +
-    148 +
+    summaryH +
     96 +
     pad;
 
@@ -320,15 +324,26 @@ export async function renderInvoiceImage(
   }
 
   y = tableTop + 40 + tableBodyHeight + 24;
-  const summaryH = 148;
   roundRect(context, contentX, y, contentW, summaryH, 14);
   context.fillStyle = COLORS.white;
   context.fill();
   context.strokeStyle = COLORS.line;
   context.stroke();
 
+  const billedMinutes =
+    input.waitMinutes && input.waitMinutes > 5
+      ? Math.floor((input.waitMinutes - 5) / 5) * 5
+      : 0;
   const summaryRows: { label: string; value: string; total?: boolean }[] = [
     { label: "مجموع المشتريات", value: formatAmount(input.purchasesTotal) },
+    ...(showWait
+      ? [
+          {
+            label: billedMinutes > 0 ? `انتظار (${billedMinutes} د)` : "انتظار",
+            value: formatAmount(input.waitFee),
+          },
+        ]
+      : []),
     { label: "أجرة التوصيل", value: formatAmount(input.deliveryFee) },
     {
       label: "الإجمالي",

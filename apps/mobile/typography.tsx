@@ -18,6 +18,7 @@ import {
   type TextInputProps,
 } from "react-native";
 import { resolveTextAlign } from "./rtl";
+import { useTheme } from "./theme";
 
 export const cairoFonts = {
   Cairo_400Regular,
@@ -98,14 +99,29 @@ export const Text = forwardRef(function Text(
   props: TextProps,
   ref: Ref<RNText>,
 ): ReactElement {
-  return <RNText ref={ref} {...props} style={typographyStyle(props.style)} />;
+  const theme = useTheme();
+  return (
+    <RNText
+      ref={ref as never}
+      {...props}
+      style={[{ color: theme.text }, typographyStyle(props.style)]}
+    />
+  );
 });
 
 export const TextInput = forwardRef(function TextInput(
   props: TextInputProps,
   ref: Ref<RNTextInput>,
 ): ReactElement {
-  const { textAlign: textAlignProp, style, textAlignVertical, ...rest } = props;
+  const theme = useTheme();
+  const {
+    textAlign: textAlignProp,
+    style,
+    textAlignVertical,
+    placeholderTextColor,
+    keyboardAppearance,
+    ...rest
+  } = props;
   const flat = StyleSheet.flatten(style) ?? {};
   const multiline = Boolean(props.multiline);
   const requestedHeight =
@@ -118,14 +134,18 @@ export const TextInput = forwardRef(function TextInput(
 
   return (
     <RNTextInput
-      ref={ref}
+      ref={ref as never}
       {...rest}
       multiline={props.multiline}
       textAlignVertical={
         textAlignVertical ?? (multiline ? "top" : "center")
       }
+      keyboardAppearance={
+        keyboardAppearance ?? (theme.mode === "dark" ? "dark" : "light")
+      }
       style={typographyStyle(
         [
+          { color: theme.text },
           styles.inputBase,
           multiline ? styles.inputMultiline : styles.inputSingle,
           textAlignProp ? { textAlign: textAlignProp } : null,
@@ -160,7 +180,7 @@ export const TextInput = forwardRef(function TextInput(
         ],
         { input: true },
       )}
-      placeholderTextColor={props.placeholderTextColor}
+      placeholderTextColor={placeholderTextColor ?? theme.muted}
     />
   );
 });

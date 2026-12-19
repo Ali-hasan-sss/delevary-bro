@@ -49,7 +49,6 @@ import { apiFetch } from "./api";
 import { ForceUpdateGate, OptionalUpdateBanner } from "./app-update";
 import logo from "./assets/logo1.png";
 import { AppChrome, useChromeNav } from "./chrome";
-import { ControllerShell } from "./controller";
 import { listenForPurchaseEdits, usePushRegistration } from "./push";
 import { ButtonSpinner, ScreenPlaceholder } from "./loading";
 import {
@@ -69,7 +68,7 @@ import {
   saveSession,
   type Session,
 } from "./session";
-import { theme } from "./theme";
+import { createStyles, useTheme } from "./theme";
 import {
   Text,
   TextInput,
@@ -78,6 +77,8 @@ import {
 } from "./typography";
 
 export default function App() {
+  const theme = useTheme();
+  const styles = useStyles();
   const [fontsLoaded, fontError] = useAppFonts();
   const [session, setSession] = useState<Session | null>(null);
   const [booting, setBooting] = useState(true);
@@ -143,7 +144,7 @@ export default function App() {
       <SafeAreaProvider>
         <RtlHost style={styles.safe}>
           <SafeAreaView style={styles.boot} edges={["top", "bottom"]}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" backgroundColor={theme.brandBg} />
             <ActivityIndicator color={theme.primary} />
           </SafeAreaView>
         </RtlHost>
@@ -154,7 +155,10 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <RtlHost style={styles.safe}>
-        <StatusBar style="dark" />
+        <StatusBar
+          style={session ? (theme.mode === "dark" ? "light" : "dark") : "light"}
+          backgroundColor={session ? theme.background : theme.brandBg}
+        />
         <ForceUpdateGate />
         {session ? (
           <View style={styles.safe}>
@@ -186,6 +190,8 @@ export default function App() {
 }
 
 function Login({ onSuccess }: { onSuccess: (session: Session) => void }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
@@ -483,6 +489,59 @@ function Login({ onSuccess }: { onSuccess: (session: Session) => void }) {
   );
 }
 
+function AdminWorkspace({
+  session,
+  onLogout,
+  onSession,
+}: {
+  session: Session;
+  onLogout: () => void;
+  onSession: (session: Session) => void;
+}) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const [Shell, setShell] = useState<
+    typeof import("./controller").ControllerShell | null
+  >(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void import("./controller")
+      .then((mod) => {
+        if (active) {
+          setShell(() => mod.ControllerShell);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFailed(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (failed) {
+    return (
+      <View style={styles.boot}>
+        <Text style={styles.title}>تعذر فتح لوحة المنسق</Text>
+      </View>
+    );
+  }
+  if (!Shell) {
+    return (
+      <View style={styles.boot}>
+        <ActivityIndicator color={theme.primary} />
+      </View>
+    );
+  }
+  return (
+    <Shell session={session} onLogout={onLogout} onSession={onSession} />
+  );
+}
+
 function SignedIn({
   session,
   onLogout,
@@ -492,6 +551,7 @@ function SignedIn({
   onLogout: () => void;
   onSession: (session: Session) => void;
 }) {
+  const styles = useStyles();
   usePushRegistration(session, onSession);
   const workspace = workspaceFor(session.user.roles);
   const captain = session.user.roles.includes("CAPTAIN");
@@ -502,7 +562,7 @@ function SignedIn({
   }
   if (workspace === "admin") {
     return (
-      <ControllerShell
+      <AdminWorkspace
         session={session}
         onLogout={onLogout}
         onSession={onSession}
@@ -538,6 +598,7 @@ function CaptainShell({
   onLogout: () => void;
   onSession: (session: Session) => void;
 }) {
+  const styles = useStyles();
   const [tab, setTab] = useState<"home" | "room" | "mine">("home");
   const tabRef = useRef<"home" | "room" | "mine">("home");
   tabRef.current = tab;
@@ -1001,6 +1062,7 @@ function CaptainMain({
   onRoom: () => void;
   onMine: () => void;
 }) {
+  const styles = useStyles();
   const { chromeScreen } = useChromeNav();
   const showMain = chromeScreen === "main";
   return (
@@ -1089,6 +1151,7 @@ function CaptainScroll({
   onScrollY: (y: number) => void;
   children: ReactNode;
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const dockPad = 96 + Math.max(insets.bottom, 8);
   return (
@@ -1115,6 +1178,7 @@ function CaptainScroll({
 }
 
 function DockPulseRings({ active }: { active: boolean }) {
+  const styles = useStyles();
   const waves = useRef([
     new Animated.Value(0),
     new Animated.Value(0),
@@ -1204,6 +1268,7 @@ function CaptainDock({
   onRoom: () => void;
   onMine: () => void;
 }) {
+  const styles = useStyles();
   const { exitChromeScreen } = useChromeNav();
   const insets = useSafeAreaInsets();
   const bottomGap = Math.max(insets.bottom, 8) + 8;
@@ -1257,6 +1322,8 @@ function DockButton({
   pulse?: boolean;
   onPress: () => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       style={({ pressed }) => [styles.dockButton, pressed ? styles.dockPressed : null]}
@@ -1489,8 +1556,12 @@ function applyMinePatch(
         ...order,
         deliveryFee: patch.deliveryFee,
         customerTotal: order.itemsSubtotal
-          ? String(Number(order.itemsSubtotal) + Number(patch.deliveryFee))
-          : patch.deliveryFee,
+          ? String(
+              Number(order.itemsSubtotal) +
+                Number(order.waitFee || "0") +
+                Number(patch.deliveryFee),
+            )
+          : String(Number(order.waitFee || "0") + Number(patch.deliveryFee)),
       }];
     }
     const itemsSubtotal = patch.items.reduce(
@@ -1503,7 +1574,9 @@ function applyMinePatch(
       status: patch.repurchase ? "ASSIGNED" : order.status,
       hasReceipt: patch.repurchase ? false : order.hasReceipt,
       itemsSubtotal: String(itemsSubtotal),
-      customerTotal: String(itemsSubtotal + delivery),
+      customerTotal: String(
+        itemsSubtotal + delivery + Number(order.waitFee || "0"),
+      ),
       items: patch.items.map((item) => ({
         id: item.id,
         description: item.description,
@@ -1585,6 +1658,7 @@ function CaptainDuty({
   session: Session;
   onSession: (session: Session) => void;
 }) {
+  const styles = useStyles();
   const [profile, setProfile] = useState<CaptainProfileView | null>(null);
   const [stats, setStats] = useState<CaptainOrderStats | null>(null);
   const [custodyBalance, setCustodyBalance] = useState<string | null>(null);
@@ -1761,6 +1835,8 @@ function CaptainOrders({
   patchRef: { current: (patch: MinePatch) => void };
   onPriceFocus?: (node: View) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const [availableOrders, setAvailableOrders] = useState<OrderPreview[]>([]);
   const [mine, setMine] = useState<OrderDetail[]>([]);
   const [mineTab, setMineTab] = useState<MineBoardTab>("active");
@@ -2465,7 +2541,7 @@ function CaptainOrders({
     const canCollect =
       mineTab === "delivered" && order.status === "DELIVERED";
     const showInvoice = order.items.some((item) => item.lineAmount !== "0");
-    const tone = statusTone(order.status);
+    const tone = statusTone(theme, order.status);
     const row = prices[order.id] ?? {};
     return (
       <View key={order.id} style={styles.orderCard}>
@@ -2659,6 +2735,17 @@ function CaptainOrders({
                 )}
               </Text>
             </View>
+            {order.waitFee && order.waitFee !== "0" ? (
+              <View style={styles.invoiceRow}>
+                <Text style={styles.invoiceLabel}>
+                  انتظار
+                  {order.waitMinutes > 5
+                    ? ` (${Math.floor((order.waitMinutes - 5) / 5) * 5} د)`
+                    : ""}
+                </Text>
+                <Text style={styles.invoiceValue}>{order.waitFee}</Text>
+              </View>
+            ) : null}
             <View style={styles.invoiceRow}>
               <Text style={styles.invoiceLabel}>أجرة التوصيل</Text>
               <Text style={styles.invoiceValue}>
@@ -2762,7 +2849,7 @@ function CaptainOrders({
         <Text style={styles.body}>لا يوجد طلب متاح الآن.</Text>
       ) : (
         availableOrders.map((order) => {
-          const tone = statusTone("AVAILABLE");
+          const tone = statusTone(theme, "AVAILABLE");
           return (
             <View key={order.orderId} style={styles.orderCard}>
               <View style={[styles.statusBadge, { backgroundColor: tone.bg }]}>
@@ -2831,6 +2918,8 @@ function PriceItemRow({
   onRemove?: () => void;
   onFocusField?: (node: View) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const wrapRef = useRef<View>(null);
   function focusLift() {
     if (wrapRef.current && onFocusField) {
@@ -2913,6 +3002,8 @@ function ExtraPurchaseRow({
   onRemove: () => void;
   onFocusField?: (node: View) => void;
 }) {
+  const theme = useTheme();
+  const styles = useStyles();
   const wrapRef = useRef<View>(null);
   function focusLift() {
     if (wrapRef.current && onFocusField) {
@@ -3017,41 +3108,55 @@ function openCustomerMap(
   return Linking.openURL(googleMapsDirectionsUrl(point));
 }
 
-function statusTone(status: OrderStatus): { bg: string; fg: string } {
+function statusTone(
+  colors: {
+    warmBg: string;
+    warmFg: string;
+    warningBg: string;
+    warningFg: string;
+    okBg: string;
+    okFg: string;
+    neutralBg: string;
+    neutralFg: string;
+    dangerBg: string;
+    dangerFg: string;
+  },
+  status: OrderStatus,
+): { bg: string; fg: string } {
   switch (status) {
     case "AVAILABLE":
-      return { bg: "#FFEDD5", fg: "#9A3412" };
+      return { bg: colors.warmBg, fg: colors.warmFg };
     case "ASSIGNED":
     case "PICKING_UP":
     case "PICKED_UP":
-      return { bg: "#FED7AA", fg: "#9A3412" };
+      return { bg: colors.warmBg, fg: colors.warmFg };
     case "ON_THE_WAY":
-      return { bg: "#FEF3C7", fg: "#92400E" };
+      return { bg: colors.warningBg, fg: colors.warningFg };
     case "DELIVERED":
-      return { bg: "#DCFCE7", fg: "#166534" };
+      return { bg: colors.okBg, fg: colors.okFg };
     case "COMPLETED":
-      return { bg: "#E2E8F0", fg: "#334155" };
+      return { bg: colors.neutralBg, fg: colors.neutralFg };
     case "CANCELLED":
-      return { bg: theme.dangerBg, fg: theme.dangerFg };
+      return { bg: colors.dangerBg, fg: colors.dangerFg };
     default:
-      return { bg: "#E2E8F0", fg: "#334155" };
+      return { bg: colors.neutralBg, fg: colors.neutralFg };
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((theme) => ({
   safe: { flex: 1, backgroundColor: theme.background, direction: "rtl" },
   boot: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#171717",
+    backgroundColor: theme.brandBg,
   },
   flex: { flex: 1, backgroundColor: theme.background },
-  loginScreen: { flex: 1, backgroundColor: "#171717" },
+  loginScreen: { flex: 1, backgroundColor: theme.brandBg },
   scene: {
     height: 188,
     overflow: "hidden",
-    backgroundColor: "#C2410C",
+    backgroundColor: theme.primaryButton,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
   },
@@ -3062,7 +3167,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#FFC928",
+    backgroundColor: theme.accent,
   },
   horizon: {
     position: "absolute",
@@ -3070,7 +3175,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 78,
-    backgroundColor: "#9A3412",
+    backgroundColor: theme.primaryPressed,
   },
   ridge: {
     position: "absolute",
@@ -3078,7 +3183,7 @@ const styles = StyleSheet.create({
     right: -12,
     bottom: 0,
     height: 52,
-    backgroundColor: "#171717",
+    backgroundColor: theme.brandBg,
     borderTopLeftRadius: 80,
     borderTopRightRadius: 64,
   },
@@ -3094,7 +3199,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 72,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    borderBottomColor: "#231C18",
+    borderBottomColor: theme.brandLine,
   },
   lane: {
     position: "absolute",
@@ -3103,7 +3208,7 @@ const styles = StyleSheet.create({
     width: 3,
     height: 36,
     marginLeft: -1,
-    backgroundColor: "#FFC928",
+    backgroundColor: theme.accent,
   },
   loginSheet: {
     paddingHorizontal: 24,
@@ -3111,20 +3216,20 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   wordmark: {
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontSize: 13,
     fontWeight: "700",
     letterSpacing: 2,
     writingDirection: "ltr",
     textAlign: "right",
   },
-  wordmarkBro: { color: "#FFC928" },
+  wordmarkBro: { color: theme.accent },
   loginBody: {
     flexGrow: 1,
   },
   loginTitle: {
     marginTop: 10,
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontSize: 28,
     lineHeight: 36,
     fontWeight: "700",
@@ -3134,7 +3239,7 @@ const styles = StyleSheet.create({
   loginLede: {
     marginTop: 6,
     marginBottom: 20,
-    color: "#D6D3D1",
+    color: theme.brandMuted,
     fontSize: 15,
     lineHeight: 22,
     writingDirection: "rtl",
@@ -3154,7 +3259,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: theme.surface,
     gap: 8,
-    shadowColor: "#171717",
+    shadowColor: theme.shadow,
     shadowOpacity: 0.06,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
@@ -3212,7 +3317,7 @@ const styles = StyleSheet.create({
     minWidth: 72,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -3227,7 +3332,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -3265,7 +3370,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     height: 48,
     borderRadius: 12,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3369,7 +3474,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     borderRadius: 12,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
@@ -3406,7 +3511,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.accent,
     borderRadius: 12,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: theme.warmBg,
     padding: 12,
     gap: 8,
   },
@@ -3434,7 +3539,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#FDE68A",
+    borderTopColor: theme.warmBorder,
   },
   invoiceTotalLabel: {
     color: theme.text,
@@ -3489,14 +3594,14 @@ const styles = StyleSheet.create({
   fieldError: {
     marginTop: -8,
     marginBottom: 16,
-    color: "#FECACA",
+    color: theme.brandDanger,
     fontWeight: "600",
     writingDirection: "rtl",
     textAlign: "right",
   },
   label: {
     marginBottom: 8,
-    color: "#F5F5F4",
+    color: theme.brandText,
     fontWeight: "600",
     writingDirection: "rtl",
     textAlign: "right",
@@ -3506,10 +3611,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: theme.border,
+    borderColor: theme.brandFieldBorder,
     borderRadius: 10,
-    backgroundColor: "#FFFFFF",
-    color: theme.text,
+    backgroundColor: theme.brandField,
+    color: theme.brandFieldText,
     fontSize: 16,
   },
   inputFocused: { borderColor: theme.primary },
@@ -3528,14 +3633,14 @@ const styles = StyleSheet.create({
     height: 52,
     marginTop: 6,
     borderRadius: 999,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
     alignItems: "center",
     justifyContent: "center",
   },
-  buttonPressed: { backgroundColor: "#9A3412" },
+  buttonPressed: { backgroundColor: theme.primaryPressed },
   loginNote: {
     marginTop: 16,
-    color: "#A8A29E",
+    color: theme.brandMuted,
     fontSize: 13,
     writingDirection: "rtl",
     textAlign: "right",
@@ -3597,15 +3702,15 @@ const styles = StyleSheet.create({
     backgroundColor: theme.border,
   },
   capacitySegmentFilled: {
-    backgroundColor: theme.primary,
+    backgroundColor: theme.primaryButton,
   },
   statHero: {
     alignSelf: "stretch",
     alignItems: "stretch",
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#F5D28A",
-    backgroundColor: "#FFF8E8",
+    borderColor: theme.warmBorder,
+    backgroundColor: theme.warmBg,
     paddingHorizontal: 16,
     paddingVertical: 18,
     gap: 4,
@@ -3682,7 +3787,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surface,
   },
   mineTabOn: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderColor: theme.primary,
   },
   mineTabText: {
@@ -3715,7 +3820,7 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   customerTabOn: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: theme.warmBg,
     borderColor: theme.primary,
   },
   purchaseEditDot: {
@@ -3725,7 +3830,7 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 5,
-    backgroundColor: "#DC2626",
+    backgroundColor: theme.dangerStrong,
     borderWidth: 1.5,
     borderColor: theme.surface,
     zIndex: 2,
@@ -3747,7 +3852,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dutyButtonOn: { backgroundColor: theme.primary },
+  dutyButtonOn: { backgroundColor: theme.primaryButton },
   captainScreen: { flex: 1, direction: "rtl", backgroundColor: theme.background },
   captainMainPane: { flex: 1 },
   chromeHidden: { opacity: 0 },
@@ -3756,7 +3861,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: theme.accent,
-    backgroundColor: "#FFF7E0",
+    backgroundColor: theme.warmBg,
     paddingHorizontal: 14,
     paddingVertical: 12,
     gap: 4,
@@ -3787,7 +3892,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     backgroundColor: theme.surface,
-    shadowColor: "#171717",
+    shadowColor: theme.shadow,
     shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -3819,7 +3924,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 2,
     borderColor: theme.primary,
-    backgroundColor: "rgba(194, 65, 12, 0.12)",
+    backgroundColor: theme.primaryWash,
     shadowColor: theme.primary,
     shadowOpacity: 0.55,
     shadowRadius: 10,
@@ -3834,7 +3939,7 @@ const styles = StyleSheet.create({
     height: 18,
     paddingHorizontal: 4,
     borderRadius: 999,
-    backgroundColor: "#DC2626",
+    backgroundColor: theme.dangerStrong,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
@@ -3842,7 +3947,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   dockBadgeText: {
-    color: "#FFFFFF",
+    color: theme.onPrimary,
     fontSize: 10,
     fontWeight: "800",
     lineHeight: 14,
@@ -3866,4 +3971,4 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
     textAlign: "right",
   },
-});
+}));

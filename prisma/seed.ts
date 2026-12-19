@@ -104,6 +104,7 @@ async function seedReferenceData(): Promise<void> {
       commissionRate: BASE_COMMISSION_RULE.rate,
       orderBaseFee: "5000",
       stopFee: "1000",
+      waitBlockFee: "10",
       updatedById: SYSTEM_USER_ID,
     },
     update: {},

@@ -11,6 +11,7 @@ type SettingsPayload = {
   commissionPercent: string;
   orderBaseFee: string;
   stopFee: string;
+  waitBlockFee: string;
 };
 
 async function loadSettings(access: string): Promise<SettingsPayload | null> {
@@ -35,7 +36,8 @@ async function loadSettings(access: string): Promise<SettingsPayload | null> {
   if (
     typeof settings.commissionPercent !== "string" ||
     typeof settings.orderBaseFee !== "string" ||
-    typeof settings.stopFee !== "string"
+    typeof settings.stopFee !== "string" ||
+    typeof settings.waitBlockFee !== "string"
   ) {
     return null;
   }
@@ -43,6 +45,7 @@ async function loadSettings(access: string): Promise<SettingsPayload | null> {
     commissionPercent: settings.commissionPercent,
     orderBaseFee: settings.orderBaseFee,
     stopFee: settings.stopFee,
+    waitBlockFee: settings.waitBlockFee,
   };
 }
 
@@ -69,6 +72,7 @@ export default async function SettingsPage() {
             commissionPercent={settings.commissionPercent}
             orderBaseFee={settings.orderBaseFee}
             stopFee={settings.stopFee}
+            waitBlockFee={settings.waitBlockFee}
             canManage={user.permissions.includes("settings.manage")}
           />
           <AppReleasesBoard

@@ -1,5 +1,5 @@
 import {
-  apiRequestHeaders,
+  appRequestHeaders,
   apiUrl,
   peekSession,
   rotate,

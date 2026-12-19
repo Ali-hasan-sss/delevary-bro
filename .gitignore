@@ -6,6 +6,9 @@ coverage
 .env
 .env.local
 .env.*.local
+*-firebase-adminsdk-*.json
+apps/mobile/google-services.json
+apps/mobile/modules/whatsapp-share/android/build
 *.log
 .turbo
 *.tsbuildinfo

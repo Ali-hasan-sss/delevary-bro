@@ -31,6 +31,9 @@ describe("permission catalog", () => {
     expect(ROLE_GRANTS.CONTROLLER).toContain("equipment.assign");
     expect(ROLE_GRANTS.CONTROLLER).toContain("customers.read");
     expect(ROLE_GRANTS.CONTROLLER).toContain("customers.manage");
+    expect(ROLE_GRANTS.CONTROLLER).toContain("stores.read");
+    expect(ROLE_GRANTS.CONTROLLER).toContain("stores.manage");
+    expect(ROLE_GRANTS.CAPTAIN).not.toContain("stores.read");
     expect(ROLE_GRANTS.CONTROLLER).not.toContain("collections.verify");
     expect(ROLE_GRANTS.CONTROLLER).not.toContain("settlements.create");
     expect(ROLE_GRANTS.CAPTAIN).not.toContain("orders.read.all");

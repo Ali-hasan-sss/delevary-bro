@@ -1,25 +1,29 @@
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { Vibration } from "react-native";
-import invoiceSound from "./assets/sounds/invoice.wav";
-import newOrderSound from "./assets/sounds/new-order.wav";
-import purchaseRingSound from "./assets/sounds/purchase-ring.wav";
+import notificationSound from "./assets/sounds/notifi.mp3";
+import purchaseRingSound from "./assets/sounds/ringtone.mp3";
 
 type AlertKind = "newOrder" | "purchaseRing" | "invoice";
 
 const SOURCES: Record<AlertKind, number> = {
-  newOrder: newOrderSound,
+  newOrder: notificationSound,
   purchaseRing: purchaseRingSound,
-  invoice: invoiceSound,
+  invoice: notificationSound,
 };
 
 let modeReady: Promise<void> | null = null;
 let purchaseRinging = false;
+let activeStop: (() => void) | null = null;
 let activePlayer: {
   remove: () => void;
   pause: () => void;
   loop: boolean;
   volume: number;
   play: () => void;
+  addListener: (
+    event: "playbackStatusUpdate",
+    listener: (status: { didJustFinish: boolean }) => void,
+  ) => { remove: () => void };
 } | null = null;
 
 function ensureAudioMode(): Promise<void> {
@@ -37,6 +41,8 @@ function ensureAudioMode(): Promise<void> {
 
 function releaseActive(): void {
   Vibration.cancel();
+  activeStop?.();
+  activeStop = null;
   if (!activePlayer) {
     return;
   }
@@ -68,12 +74,20 @@ async function playAlert(kind: AlertKind): Promise<void> {
   activePlayer = player;
   player.volume = 1;
   player.loop = false;
+  const subscription = player.addListener("playbackStatusUpdate", (status) => {
+    if (status.didJustFinish && activePlayer === player) {
+      releaseActive();
+    }
+  });
+  activeStop = () => {
+    subscription.remove();
+  };
   player.play();
   setTimeout(() => {
     if (activePlayer === player) {
       releaseActive();
     }
-  }, 3500);
+  }, 12000);
 }
 
 export function startPurchaseRing(): void {
