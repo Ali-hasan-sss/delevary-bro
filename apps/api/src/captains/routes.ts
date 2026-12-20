@@ -289,6 +289,44 @@ export function captainsRouter(
 
   /**
    * @openapi
+   * /captains/{captainId}/orders:
+   *   get:
+   *     tags: [الكباتن]
+   *     summary: طلبات الكابتن وعمولة كل طلب
+   *     description: يتطلب captains.read. القائمة مقسّمة صفحات.
+   *     security: [{ bearerAuth: [] }]
+   *     parameters:
+   *       - in: path
+   *         name: captainId
+   *         required: true
+   *         schema: { type: string, format: uuid }
+   *       - in: query
+   *         name: page
+   *         schema: { type: integer, minimum: 1 }
+   *       - in: query
+   *         name: pageSize
+   *         schema: { type: integer, minimum: 1, maximum: 100 }
+   *     responses:
+   *       "200":
+   *         description: الطلبات
+   *       "401":
+   *         description: يلزم تسجيل الدخول
+   *       "403":
+   *         description: الصلاحية غير متوفرة
+   *       "404":
+   *         description: الملف غير موجود
+   */
+  router.get("/:captainId/orders", (req, res, next) => {
+    void (async () => {
+      await requirePermission(auth, req, "captains.read");
+      const listed = await captains.orders(captainIdOf(req), readPage(req.query));
+      res.setHeader("cache-control", "no-store");
+      res.status(200).json(listed);
+    })().catch((error: unknown) => fail(error, next));
+  });
+
+  /**
+   * @openapi
    * /captains/me/availability:
    *   post:
    *     tags: [الكباتن]

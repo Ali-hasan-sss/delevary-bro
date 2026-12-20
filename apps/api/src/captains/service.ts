@@ -12,11 +12,16 @@ import {
   type ClaimBlock,
   type EquipmentHeldView,
   type PageMeta,
+  type StaffOrderView,
   type StandingCustodyView,
   type UserStatus,
 } from "@delivery/shared";
 import type { Prisma, PrismaClient } from "../generated/prisma/index.js";
-import { captainMonthlyReport, captainOrderStats } from "../people/stats.js";
+import {
+  captainMonthlyReport,
+  captainOrderStats,
+  listCaptainOrders,
+} from "../people/stats.js";
 
 type Store = PrismaClient | Prisma.TransactionClient;
 
@@ -94,6 +99,10 @@ export type CaptainsService = {
     longitude: number,
   ): Promise<CaptainMapPin>;
   detail(captainId: string): Promise<CaptainDetailView>;
+  orders(
+    captainId: string,
+    query: { page: number; pageSize: number },
+  ): Promise<{ orders: StaffOrderView[]; page: PageMeta }>;
 };
 
 const LOCATION_FRESH_MS = 90_000;
@@ -543,6 +552,11 @@ export function createCaptainsService(options: {
         captainOrderStats(options.prisma, captainId),
       ]);
       return { profile, custody, equipment, stats };
+    },
+
+    async orders(captainId, query) {
+      await load(options.prisma, captainId);
+      return listCaptainOrders(options.prisma, captainId, query);
     },
   };
 }

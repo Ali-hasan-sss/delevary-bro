@@ -13,10 +13,23 @@ describe("migration sql", () => {
       resolve(root, "prisma/sql/invariants.sql"),
       "utf8",
     );
-    const appliedAtInit = invariants.replace(
-      "AND customer_total = items_subtotal + wait_fee + delivery_fee",
-      "AND customer_total = items_subtotal + delivery_fee",
-    );
+    const appliedAtInit = invariants
+      .replace(
+        "AND customer_total = items_subtotal + wait_fee + delivery_fee",
+        "AND customer_total = items_subtotal + delivery_fee",
+      )
+      .replace(
+        `    AND commission_amount <= delivery_fee + wait_fee
+    AND customer_total = items_subtotal + delivery_fee
+    AND captain_delivery_earning >= 0
+    AND (
+      captain_delivery_earning = delivery_fee + wait_fee - commission_amount
+      OR captain_delivery_earning = delivery_fee - commission_amount
+    )`,
+        `    AND commission_amount <= delivery_fee
+    AND customer_total = items_subtotal + delivery_fee
+    AND captain_delivery_earning = delivery_fee - commission_amount`,
+      );
     expect(migration).toContain(appliedAtInit.trim());
     const waiting = readFileSync(
       resolve(
@@ -27,6 +40,16 @@ describe("migration sql", () => {
     );
     expect(waiting).toContain(
       "customer_total = items_subtotal + wait_fee + delivery_fee",
+    );
+    const commission = readFileSync(
+      resolve(
+        root,
+        "prisma/migrations/20261220123000_wait_commission/migration.sql",
+      ),
+      "utf8",
+    );
+    expect(commission).toContain(
+      "captain_delivery_earning = delivery_fee + wait_fee - commission_amount",
     );
   });
 });

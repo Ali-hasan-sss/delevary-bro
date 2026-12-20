@@ -1,8 +1,11 @@
 import {
   ACTIVE_ORDER_STATUSES,
   CURRENCY,
+  pageWindow,
   type CaptainOrderStats,
   type CaptainWorkReport,
+  type PageMeta,
+  type StaffOrderView,
 } from "@delivery/shared";
 import type { PrismaClient } from "../generated/prisma/index.js";
 
@@ -88,6 +91,59 @@ export async function captainOrderStats(
     companyCommission: unpaidCommission.toString(),
     captainEarningsDue: totalEarnings.toString(),
     currencyCode: CURRENCY.code,
+  };
+}
+
+export async function listCaptainOrders(
+  prisma: PrismaClient,
+  captainId: string,
+  query: { page: number; pageSize: number },
+): Promise<{ orders: StaffOrderView[]; page: PageMeta }> {
+  const where = { assignedCaptainId: captainId };
+  const total = await prisma.order.count({ where });
+  const window = pageWindow(total, query.page, query.pageSize);
+  const rows = await prisma.order.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: window.skip,
+    take: query.pageSize,
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      createdAt: true,
+      commissionSettledAt: true,
+      currentSnapshot: {
+        select: {
+          deliveryFee: true,
+          waitFee: true,
+          commissionAmount: true,
+          customerTotal: true,
+        },
+      },
+    },
+  });
+  return {
+    orders: rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+      deliveryFee: row.currentSnapshot
+        ? row.currentSnapshot.deliveryFee.toFixed(0)
+        : null,
+      waitFee: row.currentSnapshot
+        ? row.currentSnapshot.waitFee.toFixed(0)
+        : null,
+      commissionAmount: row.currentSnapshot
+        ? row.currentSnapshot.commissionAmount.toFixed(0)
+        : null,
+      customerTotal: row.currentSnapshot
+        ? row.currentSnapshot.customerTotal.toFixed(0)
+        : null,
+      commissionSettled: row.commissionSettledAt !== null,
+    })),
+    page: window.meta,
   };
 }
 

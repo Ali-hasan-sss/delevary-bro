@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MoneyInputError,
   calculateCommission,
+  deliveryCommissionBase,
   customerTotal,
   deliveryFeeFromStops,
   sumAmounts,
@@ -80,6 +81,14 @@ describe("calculateCommission", () => {
   it("rejects rates above 1 and fractional fees", () => {
     expect(() => calculateCommission("1000", "1.1")).toThrow(MoneyInputError);
     expect(() => calculateCommission("10.5", "0.2")).toThrow(MoneyInputError);
+  });
+
+  it("adds wait to the delivery fee before commission", () => {
+    expect(deliveryCommissionBase("5000", "1500")).toBe("6500");
+    expect(calculateCommission(deliveryCommissionBase("5000", "1500"), "0.20")).toEqual({
+      commission: "1300",
+      captainDeliveryEarning: "5200",
+    });
   });
 });
 

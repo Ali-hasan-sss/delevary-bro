@@ -374,7 +374,7 @@ export function ordersRouter(auth: AuthService, orders: OrdersService): Router {
    *   get:
    *     tags: [الطلبات]
    *     summary: طلبات الكابتن الحالي
-   *     description: يتطلب orders.read.own. يعيد الطلبات المسندة للكابتن. بدون status تُرجع الجارية فقط. مرّر status مفصولة بفاصلة لتصفية أخرى مثل DELIVERED,COMPLETED أو CANCELLED.
+   *     description: يتطلب orders.read.own. يعيد الطلبات المسندة للكابتن مقسّمة صفحات. بدون status تُرجع الجارية فقط. مرّر status مفصولة بفاصلة لتصفية أخرى مثل DELIVERED,COMPLETED أو CANCELLED، أو كل حالات الكابتن لسجل الطلبات.
    *     security: [{ bearerAuth: [] }]
    *     parameters:
    *       - in: query

@@ -38,9 +38,13 @@ ALTER TABLE order_financial_snapshots
     AND items_subtotal >= 0
     AND delivery_fee >= 0
     AND commission_amount >= 0
-    AND commission_amount <= delivery_fee
+    AND commission_amount <= delivery_fee + wait_fee
     AND customer_total = items_subtotal + wait_fee + delivery_fee
-    AND captain_delivery_earning = delivery_fee - commission_amount
+    AND captain_delivery_earning >= 0
+    AND (
+      captain_delivery_earning = delivery_fee + wait_fee - commission_amount
+      OR captain_delivery_earning = delivery_fee - commission_amount
+    )
     AND commission_rate >= 0
     AND commission_rate <= 1
     AND sequence >= 1

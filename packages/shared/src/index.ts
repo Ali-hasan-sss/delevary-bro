@@ -46,6 +46,7 @@ export {
   CURRENCY,
   MoneyInputError,
   calculateCommission,
+  deliveryCommissionBase,
   customerTotal,
   deliveryFeeFromStops,
   waitingCharge,
@@ -96,6 +97,7 @@ export type {
   CaptainOrderStats,
   CaptainWorkReport,
   StaffDetailView,
+  StaffOrderView,
   StandingCustodyView,
 } from "./person-detail.js";
 export type {

@@ -162,7 +162,6 @@ export default function App() {
         <ForceUpdateGate />
         {session ? (
           <View style={styles.safe}>
-            <OptionalUpdateBanner />
             <View style={styles.safe}>
           <SignedIn
             session={session}
@@ -174,6 +173,7 @@ export default function App() {
             }}
           />
             </View>
+            <OptionalUpdateBanner />
           </View>
         ) : (
           <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
@@ -965,8 +965,11 @@ function CaptainShell({
         onRoom={() => {
           unseenRoomIds.current.clear();
           setRoomBadge(0);
+          if (tabRef.current === "room") {
+            setRoomEntry((value) => value + 1);
+            return;
+          }
           setTab("room");
-          setRoomEntry((value) => value + 1);
         }}
         onMine={() => setTab("mine")}
       />
@@ -1863,8 +1866,11 @@ function CaptainOrders({
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const allowedMineStatuses = MINE_TAB_STATUSES[mineTab];
+  const reloadSeq = useRef(0);
 
   async function reload(options?: { quiet?: boolean }) {
+    const seq = reloadSeq.current + 1;
+    reloadSeq.current = seq;
     if (!options?.quiet) {
       setLoading(true);
     }
@@ -1873,12 +1879,18 @@ function CaptainOrders({
         ? "/orders/available?pageSize=20"
         : `/orders/mine?pageSize=20&status=${allowedMineStatuses.join(",")}`;
     const response = await apiFetch(session, path, { method: "GET" }, onSession);
+    if (seq !== reloadSeq.current) {
+      return;
+    }
     if (!response?.ok) {
       setError("تعذر تحميل الطلبات");
       setLoading(false);
       return;
     }
     const body: unknown = await response.json();
+    if (seq !== reloadSeq.current) {
+      return;
+    }
     if (scope === "room") {
       setAvailableOrders(readOrders<OrderPreview>(body));
     } else {
@@ -1951,7 +1963,7 @@ function CaptainOrders({
       active = false;
       appState.remove();
     };
-  }, [session, onSession, canClaim, pulse, scope, roomEntry, mineTab]);
+  }, [session, onSession, pulse, scope, roomEntry, mineTab]);
 
   useEffect(() => {
     if (scope !== "mine" || !focusMineOrderId) {
@@ -3855,7 +3867,7 @@ const useStyles = createStyles((theme) => ({
   dutyButtonOn: { backgroundColor: theme.primaryButton },
   captainScreen: { flex: 1, direction: "rtl", backgroundColor: theme.background },
   captainMainPane: { flex: 1 },
-  chromeHidden: { opacity: 0 },
+  chromeHidden: { display: "none" },
   noticeList: { gap: 8, paddingHorizontal: 16, paddingTop: 12, direction: "rtl" },
   notice: {
     borderRadius: 16,

@@ -552,6 +552,14 @@ describe("orders and dispatch", () => {
       Math.floor((35 - 5) / 5) * Number(settings.waitBlockFee.toFixed(0));
     expect(waited.body.order.waitFee).toBe(String(waitFee));
     expect(waited.body.order.customerTotal).toBe(String(7500 + waitFee));
+    const waitCommission = calculateCommission(
+      String(5000 + waitFee),
+      waited.body.order.commissionRate as string,
+    );
+    expect(waited.body.order.commissionAmount).toBe(waitCommission.commission);
+    expect(waited.body.order.captainDeliveryEarning).toBe(
+      waitCommission.captainDeliveryEarning,
+    );
     const purchasesBlocked = await request(app)
       .patch(`/orders/${created.body.order.id}`)
       .set("authorization", `Bearer ${admin}`)

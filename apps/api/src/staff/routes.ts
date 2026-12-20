@@ -314,6 +314,44 @@ export function staffRouter(auth: AuthService, staff: StaffService): Router {
 
   /**
    * @openapi
+   * /staff/{userId}/orders:
+   *   get:
+   *     tags: [الموظفون]
+   *     summary: طلبات الموظف
+   *     description: يتطلب staff.read. إن كان الحساب كابتنًا تُعرض طلباته مع عمولة كل طلب. القائمة مقسّمة صفحات.
+   *     security: [{ bearerAuth: [] }]
+   *     parameters:
+   *       - in: path
+   *         name: userId
+   *         required: true
+   *         schema: { type: string, format: uuid }
+   *       - in: query
+   *         name: page
+   *         schema: { type: integer, minimum: 1 }
+   *       - in: query
+   *         name: pageSize
+   *         schema: { type: integer, minimum: 1, maximum: 100 }
+   *     responses:
+   *       "200":
+   *         description: الطلبات
+   *       "401":
+   *         description: يلزم تسجيل الدخول
+   *       "403":
+   *         description: الصلاحية غير متوفرة
+   *       "404":
+   *         description: الحساب غير موجود
+   */
+  router.get("/:userId/orders", (req, res, next) => {
+    void (async () => {
+      await requirePermission(auth, req, "staff.read");
+      const listed = await staff.orders(userIdOf(req), readPage(req.query));
+      res.setHeader("cache-control", "no-store");
+      res.status(200).json(listed);
+    })().catch((error: unknown) => fail(error, next));
+  });
+
+  /**
+   * @openapi
    * /staff/{userId}/deactivate:
    *   post:
    *     tags: [الموظفون]

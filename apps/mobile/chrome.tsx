@@ -30,6 +30,7 @@ import {
   ActivityIndicator,
   BackHandler,
   Dimensions,
+  FlatList,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -97,9 +98,14 @@ type ChromeScreen =
   | "main"
   | "profile"
   | "reports"
+  | "history"
   | "customers"
   | "stores"
   | "map";
+
+const CAPTAIN_HISTORY_STATUSES =
+  "ASSIGNED,PICKING_UP,PICKED_UP,ON_THE_WAY,DELIVERED,COMPLETED,CANCELLED";
+const CAPTAIN_HISTORY_PAGE_SIZE = 20;
 
 /** Base space for the floating dock; safe-area inset is added at runtime. */
 const DOCK_CLEARANCE_BASE = 120;
@@ -290,6 +296,12 @@ export function AppChrome({
                 {screen === "reports" ? (
                   <WorkReportsPage session={session} onSession={onSession} />
                 ) : null}
+                {screen === "history" ? (
+                  <CaptainOrderHistoryPage
+                    session={session}
+                    onSession={onSession}
+                  />
+                ) : null}
                 {screen === "customers" ? (
                   <CustomersPage session={session} onSession={onSession} />
                 ) : null}
@@ -324,6 +336,14 @@ export function AppChrome({
               ? () => {
                   setSidebarOpen(false);
                   setScreen("reports");
+                }
+              : undefined
+          }
+          onOpenHistory={
+            duty
+              ? () => {
+                  setSidebarOpen(false);
+                  setScreen("history");
                 }
               : undefined
           }
@@ -1893,6 +1913,232 @@ function CustomersPage({
   );
 }
 
+function readPageMeta(body: unknown): PageMeta | null {
+  if (!body || typeof body !== "object" || !("page" in body)) {
+    return null;
+  }
+  const page = body.page;
+  if (!page || typeof page !== "object") {
+    return null;
+  }
+  const record = page as Record<string, unknown>;
+  if (
+    typeof record.page !== "number" ||
+    typeof record.pageSize !== "number" ||
+    typeof record.total !== "number" ||
+    typeof record.pageCount !== "number"
+  ) {
+    return null;
+  }
+  return {
+    page: record.page,
+    pageSize: record.pageSize,
+    total: record.total,
+    pageCount: record.pageCount,
+  };
+}
+
+function historyDate(order: OrderDetail): string {
+  return formatCustomerDate(order.timeline[0]?.at);
+}
+
+function CaptainOrderHistoryPage({
+  session,
+  onSession,
+}: {
+  session: Session;
+  onSession: (session: Session) => void;
+}) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const [orders, setOrders] = useState<OrderDetail[]>([]);
+  const [page, setPage] = useState<PageMeta | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const loadingMoreRef = useRef(false);
+  const pageRef = useRef<PageMeta | null>(null);
+  const listHeightRef = useRef(0);
+  const loadSeq = useRef(0);
+
+  const loadPage = useCallback(
+    async (nextPage: number, append: boolean) => {
+      if (append && loadingMoreRef.current) {
+        return;
+      }
+      const seq = loadSeq.current + 1;
+      loadSeq.current = seq;
+      if (append) {
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
+      const response = await apiFetch(
+        session,
+        `/orders/mine?page=${nextPage}&pageSize=${CAPTAIN_HISTORY_PAGE_SIZE}&status=${CAPTAIN_HISTORY_STATUSES}`,
+        { method: "GET" },
+        onSession,
+      );
+      if (seq !== loadSeq.current) {
+        return;
+      }
+      if (!response?.ok) {
+        const body: unknown = await response?.json().catch(() => null);
+        setError(messageOf(body, "تعذر تحميل سجل الطلبات"));
+        if (!append) {
+          setOrders([]);
+          setPage(null);
+          pageRef.current = null;
+        }
+        setLoading(false);
+        setLoadingMore(false);
+        loadingMoreRef.current = false;
+        return;
+      }
+      const body: unknown = await response.json().catch(() => null);
+      if (seq !== loadSeq.current) {
+        return;
+      }
+      const listed =
+        body &&
+        typeof body === "object" &&
+        "orders" in body &&
+        Array.isArray(body.orders)
+          ? (body.orders as OrderDetail[])
+          : [];
+      const meta = readPageMeta(body);
+      setOrders((current) => {
+        if (!append) {
+          return listed;
+        }
+        const seen = new Set(current.map((order) => order.id));
+        return [...current, ...listed.filter((order) => !seen.has(order.id))];
+      });
+      setPage(meta);
+      pageRef.current = meta;
+      setError("");
+      setLoading(false);
+      setLoadingMore(false);
+      loadingMoreRef.current = false;
+    },
+    [onSession, session],
+  );
+
+  useEffect(() => {
+    void loadPage(1, false);
+  }, [loadPage]);
+
+  function loadNext() {
+    const current = pageRef.current;
+    if (!current || current.page >= current.pageCount || loadingMoreRef.current) {
+      return;
+    }
+    void loadPage(current.page + 1, true);
+  }
+
+  return (
+    <FlatList
+      style={styles.historyList}
+      data={orders}
+      keyExtractor={(order) => order.id}
+      contentContainerStyle={styles.profilePage}
+      onEndReached={loadNext}
+      onEndReachedThreshold={0.35}
+      onLayout={(event) => {
+        listHeightRef.current = event.nativeEvent.layout.height;
+      }}
+      onContentSizeChange={(_width, height) => {
+        if (listHeightRef.current > 0 && height <= listHeightRef.current + 24) {
+          loadNext();
+        }
+      }}
+      ListHeaderComponent={
+        <View style={styles.historyHeader}>
+          <Text style={styles.pageTitle}>سجل الطلبات</Text>
+          <Text style={styles.reportIntro}>
+            كل الطلبات المسندة إليك. تُحمَّل الدفعة التالية عند الوصول لنهاية
+            القائمة.
+          </Text>
+          {page ? (
+            <Text style={styles.reportLabel}>
+              {page.total} طلب
+            </Text>
+          ) : null}
+          {loading ? (
+            <ScreenPlaceholder lines={4} label="جاري تحميل سجل الطلبات…" />
+          ) : null}
+          {error.length > 0 ? (
+            <Text style={styles.dutyError} accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+        </View>
+      }
+      ListEmptyComponent={
+        loading || error.length > 0 ? null : (
+          <Text style={styles.reportIntro}>لا طلبات مسجّلة</Text>
+        )
+      }
+      ListFooterComponent={
+        loadingMore ? (
+          <View style={styles.historyFooter}>
+            <ActivityIndicator color={theme.primary} />
+            <Text style={styles.reportLabel}>جاري تحميل الدفعة التالية…</Text>
+          </View>
+        ) : page && orders.length > 0 && page.page >= page.pageCount ? (
+          <Text style={styles.reportIntro}>تم عرض كل الطلبات</Text>
+        ) : null
+      }
+      renderItem={({ item: order }) => (
+        <View style={[styles.reportCard, styles.reportCardFull, styles.orderHistoryCard]}>
+          <View style={styles.orderHistoryHeader}>
+            <Text style={styles.orderHistoryStatus}>
+              {ORDER_STATUS_LABELS[order.status]}
+            </Text>
+            <Text style={styles.orderHistoryCode}>{order.code}</Text>
+          </View>
+          <Text style={styles.orderHistorySummary} numberOfLines={2}>
+            {order.customerName?.trim() || "بدون اسم"}
+          </Text>
+          <Text style={styles.reportLabel}>{historyDate(order)}</Text>
+          <View style={styles.historyMoneyRow}>
+            <Text style={styles.reportLabel}>
+              التوصيل{" "}
+              <Text style={styles.ltrValue}>{order.deliveryFee ?? "—"}</Text>
+            </Text>
+            <Text style={styles.reportLabel}>
+              الانتظار{" "}
+              <Text style={styles.ltrValue}>{order.waitFee ?? "—"}</Text>
+            </Text>
+          </View>
+          <View style={styles.historyMoneyRow}>
+            <Text style={styles.reportLabel}>
+              العمولة{" "}
+              <Text style={styles.ltrValue}>{order.commissionAmount ?? "—"}</Text>
+            </Text>
+            <Text style={styles.reportLabel}>
+              أجرك{" "}
+              <Text style={styles.ltrValue}>
+                {order.captainDeliveryEarning ?? "—"}
+              </Text>
+            </Text>
+          </View>
+          <View style={styles.orderHistoryFooter}>
+            {order.customerTotal ? (
+              <Text style={styles.orderHistoryTotal}>
+                {order.customerTotal} ل.س
+              </Text>
+            ) : (
+              <Text style={styles.reportLabel}>بدون إجمالي</Text>
+            )}
+          </View>
+        </View>
+      )}
+    />
+  );
+}
+
 function WorkReportsPage({
   session,
   onSession,
@@ -2123,6 +2369,7 @@ function Sidebar({
   onClose,
   onOpenProfile,
   onOpenReports,
+  onOpenHistory,
   onOpenCustomers,
   onOpenStores,
   onOpenMap,
@@ -2136,6 +2383,7 @@ function Sidebar({
   onClose: () => void;
   onOpenProfile: () => void;
   onOpenReports?: () => void;
+  onOpenHistory?: () => void;
   onOpenCustomers?: () => void;
   onOpenStores?: () => void;
   onOpenMap?: () => void;
@@ -2239,6 +2487,27 @@ function Sidebar({
                   />
                 </View>
                 <Text style={styles.navLabel}>تقارير العمل</Text>
+                <Ionicons name="chevron-back" size={18} color={theme.muted} />
+              </Pressable>
+            ) : null}
+
+            {onOpenHistory ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.navItem,
+                  pressed ? styles.pressed : null,
+                ]}
+                onPress={onOpenHistory}
+                accessibilityRole="button"
+              >
+                <View style={styles.navIcon}>
+                  <Ionicons
+                    name="receipt-outline"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+                <Text style={styles.navLabel}>سجل الطلبات</Text>
                 <Ionicons name="chevron-back" size={18} color={theme.muted} />
               </Pressable>
             ) : null}
@@ -2977,6 +3246,25 @@ const useStyles = createStyles((theme) => ({
     fontSize: 12,
     fontWeight: "700",
     writingDirection: "rtl",
+  },
+  historyList: {
+    flex: 1,
+  },
+  historyHeader: {
+    width: "100%",
+    gap: 8,
+  },
+  historyMoneyRow: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  historyFooter: {
+    width: "100%",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
   },
   orderDetailStack: {
     width: "100%",

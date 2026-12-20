@@ -136,10 +136,12 @@ export function Pager({
   action,
   page,
   query,
+  pageKey = "page",
 }: {
   action: string;
   page: PageMeta;
   query: Record<string, string>;
+  pageKey?: string;
 }) {
   function href(nextPage: number): string {
     const params = new URLSearchParams();
@@ -149,7 +151,7 @@ export function Pager({
       }
     }
     if (nextPage > 1) {
-      params.set("page", String(nextPage));
+      params.set(pageKey, String(nextPage));
     }
     const text = params.toString();
     return text ? `${action}?${text}` : action;

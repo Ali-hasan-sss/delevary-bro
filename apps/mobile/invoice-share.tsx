@@ -98,8 +98,15 @@ export function invoiceMessage(input: InvoiceShareInput): string {
   lines.push(
     "",
     `🛍️ مجموع المشتريات: ${money(input.purchasesTotal)}`,
-    ...(input.waitFee && input.waitFee !== "0"
-      ? [`⏱️ انتظار: ${money(input.waitFee)}`]
+    ...((input.waitMinutes && input.waitMinutes > 0) ||
+    (input.waitFee && input.waitFee !== "0")
+      ? [
+          `⏱️ انتظار${
+            input.waitMinutes && input.waitMinutes > 0
+              ? ` ${input.waitMinutes} د`
+              : ""
+          }: ${money(input.waitFee && input.waitFee !== "0" ? input.waitFee : "0")}`,
+        ]
       : []),
     `🛵 أجرة التوصيل: ${money(input.deliveryFee)}`,
     `💰 *الإجمالي: ${money(input.customerTotal)}*`,

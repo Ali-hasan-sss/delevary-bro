@@ -159,6 +159,23 @@ describe("captain profiles and company commission", () => {
     expect(one.maxActiveOrders).toBe(1);
   });
 
+  it("lists a captain's orders with commission on a paged route", async () => {
+    const admin = await token("admin");
+    const listed = await request(app)
+      .get(`/captains/${profileIds[0]}/orders`)
+      .set("authorization", `Bearer ${admin}`);
+    expect(listed.status).toBe(200);
+    expect(Array.isArray(listed.body.orders)).toBe(true);
+    expect(listed.body.page).toMatchObject({
+      page: 1,
+      pageSize: 20,
+    });
+    const missing = await request(app)
+      .get("/captains/00000000-0000-4000-8000-000000000099/orders")
+      .set("authorization", `Bearer ${admin}`);
+    expect(missing.status).toBe(404);
+  });
+
   it("stops a suspended captain from claiming and from opening availability", async () => {
     const admin = await token("admin");
     const captain = await token("one");

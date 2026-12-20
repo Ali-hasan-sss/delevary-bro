@@ -232,6 +232,27 @@ describe("staff accounts", () => {
     expect(removed.body.error.code).toBe("blocked");
   });
 
+  it("lists a captain's orders with commission on a paged staff route", async () => {
+    const admin = await token("admin");
+    const captainId = await userId(phoneOf("captain"));
+    const listed = await request(app)
+      .get(`/staff/${captainId}/orders`)
+      .set("authorization", `Bearer ${admin}`);
+    expect(listed.status).toBe(200);
+    expect(Array.isArray(listed.body.orders)).toBe(true);
+    expect(listed.body.page).toMatchObject({
+      page: 1,
+      pageSize: 20,
+    });
+    const memberId = await userId(phoneOf("member"));
+    const empty = await request(app)
+      .get(`/staff/${memberId}/orders`)
+      .set("authorization", `Bearer ${admin}`);
+    expect(empty.status).toBe(200);
+    expect(empty.body.orders).toEqual([]);
+    expect(empty.body.page.total).toBe(0);
+  });
+
   it("deletes an account that has no audit trail", async () => {
     const admin = await token("admin");
     const created = await request(app)

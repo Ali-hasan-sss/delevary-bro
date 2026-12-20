@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
+import { requireOptionalNativeModule } from "expo-modules-core";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -11,7 +12,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { apiUrl } from "./session";
 import { createStyles, useTheme } from "./theme";
 
@@ -119,6 +123,11 @@ async function startAndroidActivity(
   action: string,
   params?: { data?: string; type?: string; flags?: number },
 ): Promise<void> {
+  // Importing expo-intent-launcher calls requireNativeModule and crashes the
+  // process when the release APK was built without that native module.
+  if (requireOptionalNativeModule("ExpoIntentLauncher") == null) {
+    throw new Error("تعذر فتح شاشة التثبيت في هذه النسخة");
+  }
   const IntentLauncher = await import("expo-intent-launcher");
   await IntentLauncher.startActivityAsync(action, params);
 }
@@ -409,12 +418,18 @@ export function ForceUpdateGate() {
 
 export function OptionalUpdateBanner() {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
   const current = currentAppVersion();
   const [visible, setVisible] = useState(false);
   const [version, setVersion] = useState("");
   const [notes, setNotes] = useState("");
   const [url, setUrl] = useState("");
   const installer = useInstaller();
+  const updating =
+    installer.busy ||
+    installer.progress?.phase === "downloading" ||
+    installer.progress?.phase === "installing" ||
+    installer.progress?.phase === "done";
 
   const check = useCallback(async () => {
     const policy = await fetchPolicy();
@@ -457,33 +472,42 @@ export function OptionalUpdateBanner() {
     return null;
   }
   return (
-    <View style={styles.banner}>
-      <Text style={styles.bannerTitle}>يتوفر تحديث {version}</Text>
-      {notes ? <Text style={styles.hint}>{notes}</Text> : null}
-      {installer.progress ? (
-        <Text style={styles.hint}>{installer.progress.message}</Text>
-      ) : null}
-      <View style={styles.bannerActions}>
-        <Pressable
-          style={styles.primary}
-          disabled={installer.busy}
-          onPress={() => void installer.start(url)}
-        >
-          <Text style={styles.primaryText}>
-            {installer.localApkUri ? "فتح التثبيت" : "تحديث"}
-          </Text>
-        </Pressable>
-        <Pressable
-          style={styles.secondary}
-          onPress={() => {
-            setVisible(false);
-            void SecureStore.setItemAsync(`optional-update-${version}`, "1").catch(
-              () => undefined,
-            );
-          }}
-        >
-          <Text style={styles.secondaryText}>لاحقًا</Text>
-        </Pressable>
+    <View
+      pointerEvents="box-none"
+      style={[styles.bannerHost, { paddingTop: insets.top }]}
+    >
+      <View style={styles.banner}>
+        <Text style={styles.bannerTitle}>يتوفر تحديث {version}</Text>
+        {notes ? <Text style={styles.hint}>{notes}</Text> : null}
+        {installer.progress ? (
+          <Text style={styles.hint}>{installer.progress.message}</Text>
+        ) : null}
+        {updating ? null : (
+          <View style={styles.bannerActions}>
+            <Pressable
+              style={styles.bannerButton}
+              accessibilityRole="button"
+              accessibilityLabel="تحديث"
+              onPress={() => void installer.start(url)}
+            >
+              <Text style={styles.primaryText}>تحديث</Text>
+            </Pressable>
+            <Pressable
+              style={styles.bannerLater}
+              accessibilityRole="button"
+              accessibilityLabel="لاحقًا"
+              onPress={() => {
+                setVisible(false);
+                void SecureStore.setItemAsync(
+                  `optional-update-${version}`,
+                  "1",
+                ).catch(() => undefined);
+              }}
+            >
+              <Text style={styles.secondaryText}>لاحقًا</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -626,8 +650,17 @@ const useStyles = createStyles((theme) => ({
     color: theme.primary,
     fontFamily: theme.fontBold,
   },
+  bannerHost: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 50,
+    elevation: 50,
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
   banner: {
-    marginHorizontal: 16,
     marginTop: 8,
     padding: 12,
     borderRadius: 14,
@@ -642,4 +675,19 @@ const useStyles = createStyles((theme) => ({
     textAlign: "right",
   },
   bannerActions: { flexDirection: "row", gap: 8 },
+  bannerButton: {
+    flex: 1,
+    backgroundColor: theme.primaryButton,
+    borderRadius: 12,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  bannerLater: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 }));

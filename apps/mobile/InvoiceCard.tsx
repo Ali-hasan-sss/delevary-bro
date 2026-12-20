@@ -86,12 +86,13 @@ export function InvoiceCard({ input }: { input: InvoiceShareInput }) {
               {formatAmount(input.purchasesTotal)}
             </Text>
           </View>
-          {input.waitFee && input.waitFee !== "0" ? (
+          {(input.waitMinutes && input.waitMinutes > 0) ||
+          (input.waitFee && input.waitFee !== "0") ? (
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>
                 انتظار
-                {input.waitMinutes && input.waitMinutes > 5
-                  ? ` (${Math.floor((input.waitMinutes - 5) / 5) * 5} د)`
+                {input.waitMinutes && input.waitMinutes > 0
+                  ? ` (${input.waitMinutes} د)`
                   : ""}
               </Text>
               <Text style={styles.summaryValue}>

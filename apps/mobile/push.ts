@@ -11,9 +11,12 @@ let loading: Promise<NotificationsModule | null> | null = null;
 
 function notifications(): Promise<NotificationsModule | null> {
   if (!loading) {
-    // The release build does not link expo-notifications. Importing it
-    // throws from requireNativeModule and closes the screen after login.
-    if (requireOptionalNativeModule("ExpoPushTokenManager") == null) {
+    // expo-notifications imports expo-application. Either missing native
+    // module throws from requireNativeModule and closes the screen after login.
+    if (
+      requireOptionalNativeModule("ExpoPushTokenManager") == null ||
+      requireOptionalNativeModule("ExpoApplication") == null
+    ) {
       loading = Promise.resolve(null);
       return loading;
     }

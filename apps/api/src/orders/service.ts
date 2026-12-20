@@ -14,6 +14,7 @@ import {
   ORDER_KINDS,
   ORDER_STATUSES,
   calculateCommission,
+  deliveryCommissionBase,
   claimBlock,
   customerTotal,
   deliveryFeeFromStops,
@@ -582,7 +583,10 @@ export function createOrdersService(deps: {
         pounds(settings.orderBaseFee),
         pounds(settings.stopFee),
       );
-      const amounts = calculateCommission(deliveryFee, rate);
+      const amounts = calculateCommission(
+        deliveryCommissionBase(deliveryFee, "0"),
+        rate,
+      );
       const total = customerTotal("0", deliveryFee);
       const text = {
         customerName: blank(input.customerName),
@@ -838,7 +842,10 @@ export function createOrdersService(deps: {
             pounds(settings.orderBaseFee),
             pounds(settings.stopFee),
           );
-          const amounts = calculateCommission(deliveryFee, rate);
+          const amounts = calculateCommission(
+            deliveryCommissionBase(deliveryFee, waitFee),
+            rate,
+          );
           const total = customerTotal(itemsSubtotal, deliveryFee, waitFee);
           const snapshot = await tx.orderFinancialSnapshot.create({
             data: {
@@ -888,7 +895,10 @@ export function createOrdersService(deps: {
           }
           deliveryFee = pounds(order.currentSnapshot.deliveryFee);
           const snapRate = order.currentSnapshot.commissionRate.toFixed(6);
-          const amounts = calculateCommission(deliveryFee, snapRate);
+          const amounts = calculateCommission(
+            deliveryCommissionBase(deliveryFee, waitFee),
+            snapRate,
+          );
           const snapshot = await tx.orderFinancialSnapshot.create({
             data: {
               orderId,
@@ -919,7 +929,10 @@ export function createOrdersService(deps: {
         } else if ((purchasesChanged || waitChanged) && order.currentSnapshot) {
           const keepFee = pounds(order.currentSnapshot.deliveryFee);
           const snapRate = order.currentSnapshot.commissionRate.toFixed(6);
-          const amounts = calculateCommission(keepFee, snapRate);
+          const amounts = calculateCommission(
+            deliveryCommissionBase(keepFee, waitFee),
+            snapRate,
+          );
           const snapshot = await tx.orderFinancialSnapshot.create({
             data: {
               orderId,
@@ -1207,7 +1220,10 @@ export function createOrdersService(deps: {
         const deliveryFee = pounds(order.currentSnapshot.deliveryFee);
         const keptWait = pounds(order.currentSnapshot.waitFee);
         const snapRate = order.currentSnapshot.commissionRate.toFixed(6);
-        const commission = calculateCommission(deliveryFee, snapRate);
+        const commission = calculateCommission(
+          deliveryCommissionBase(deliveryFee, keptWait),
+          snapRate,
+        );
         const total = customerTotal(itemsSubtotal, deliveryFee, keptWait);
         const now = new Date();
 

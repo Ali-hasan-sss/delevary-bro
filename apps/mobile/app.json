@@ -2,7 +2,7 @@
   "expo": {
     "name": "Delevary Bro",
     "slug": "delivery-bro",
-    "version": "0.1.9",
+    "version": "0.1.12",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -23,7 +23,7 @@
     "android": {
       "package": "com.deliverybro.mobile",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 11,
+      "versionCode": 14,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.POST_NOTIFICATIONS",

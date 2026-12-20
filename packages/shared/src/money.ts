@@ -79,6 +79,16 @@ export function deliveryFeeFromStops(
   return baseAmount.plus(extra).toFixed(0);
 }
 
+/** Captain commission is charged on delivery plus any billed wait. */
+export function deliveryCommissionBase(
+  deliveryFee: string,
+  waitFee = "0",
+): string {
+  const fee = assertWholeAmount(deliveryFee, "deliveryFee");
+  const waiting = assertWholeAmount(waitFee, "waitFee");
+  return fee.plus(waiting).toFixed(0);
+}
+
 export function calculateCommission(
   deliveryFee: string,
   commissionRate: string,

@@ -1,21 +1,33 @@
 "use client";
 
-import type { CaptainFineView, CaptainProfileView, PageMeta } from "@delivery/shared";
+import type {
+  CaptainFineView,
+  CaptainProfileView,
+  PageMeta,
+  StaffOrderView,
+} from "@delivery/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Pager } from "../../../list-controls";
 import { Modal } from "../../../modal";
+import { StaffOrdersTable } from "../../../staff/[userId]/staff-orders-table";
 
 export function CaptainFinesBoard({
   captain,
+  companyCommission,
   fines,
   page,
+  orders,
+  finesPage,
   canFine,
 }: {
   captain: CaptainProfileView;
+  companyCommission: string;
   fines: CaptainFineView[];
   page: PageMeta;
+  orders: { orders: StaffOrderView[]; page: PageMeta } | null;
+  finesPage: string;
   canFine: boolean;
 }) {
   const router = useRouter();
@@ -124,6 +136,12 @@ export function CaptainFinesBoard({
             <span className="num">{page.total}</span>
           </p>
         </article>
+        <article className="metric-card">
+          <p className="metric-label">العمولات المترتبة</p>
+          <p className="metric-value">
+            <span className="num">{companyCommission}</span>
+          </p>
+        </article>
       </section>
 
       {error && !open ? (
@@ -190,8 +208,38 @@ export function CaptainFinesBoard({
       <Pager
         page={page}
         action={`/captains/${captain.id}/fines`}
-        query={{}}
+        query={
+          orders && orders.page.page > 1
+            ? { ordersPage: String(orders.page.page) }
+            : {}
+        }
       />
+
+      <section className="card table-card">
+        <div className="section-head">
+          <div>
+            <h2>الطلبات</h2>
+            <p className="meta">عمولة كل طلب مسند إلى هذا الكابتن.</p>
+          </div>
+        </div>
+        {orders ? (
+          <>
+            <StaffOrdersTable orders={orders.orders} />
+            <Pager
+              page={orders.page}
+              pageKey="ordersPage"
+              action={`/captains/${captain.id}/fines`}
+              query={
+                /^\d+$/.test(finesPage) && Number(finesPage) > 1
+                  ? { page: finesPage }
+                  : {}
+              }
+            />
+          </>
+        ) : (
+          <p className="meta">تعذر تحميل الطلبات</p>
+        )}
+      </section>
 
       {open ? (
         <Modal

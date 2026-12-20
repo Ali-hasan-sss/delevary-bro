@@ -661,6 +661,8 @@ function ControllerOrders({
           String(
             items.reduce((sum, item) => sum + Number(item.lineAmount || 0), 0),
           ),
+        waitFee: detail.waitFee,
+        waitMinutes: detail.waitMinutes,
         deliveryFee: detail.deliveryFee,
         customerTotal: detail.customerTotal,
       });
@@ -2698,19 +2700,18 @@ function CreateOrderModal({
                 clearFieldError("purchases");
               }}
               multiline
-              blurOnSubmit
-              returnKeyType="next"
-              enterKeyHint="next"
-              submitBehavior="blurAndSubmit"
-              onSubmitEditing={() => focusNext("purchases")}
+              blurOnSubmit={false}
+              returnKeyType="default"
+              enterKeyHint="enter"
+              submitBehavior="newline"
               onFocus={() => onFieldFocus(fieldNodes.current.purchases ?? null)}
               textAlignVertical="top"
               textAlign="right"
-              placeholder="حليب · خبز · بيض"
+              placeholder={"حليب\nخبز\nبيض"}
             />
             <Text style={styles.hint}>
-              اختياري — افصل البنود بـ · ثم اضغط إنتر للحقل التالي. يمكن تركه
-              فارغًا ليضيف الكابتن البنود مع الأسعار
+              اختياري — كل سطر بند، وإنتر ينزل سطراً جديداً. يمكن تركه فارغًا
+              ليضيف الكابتن البنود مع الأسعار
             </Text>
           </Field>
           <Field

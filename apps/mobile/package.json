@@ -6,8 +6,6 @@
   "expo": {
     "autolinking": {
       "exclude": [
-        "expo-application",
-        "expo-intent-launcher",
         "whatsapp-share"
       ]
     }

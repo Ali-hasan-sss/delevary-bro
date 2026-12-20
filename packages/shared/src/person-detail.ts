@@ -1,5 +1,6 @@
 import type { CaptainProfileView } from "./captains.js";
 import type { EquipmentHeldView } from "./equipment.js";
+import type { OrderStatus } from "./order-status.js";
 import type { StaffAccount } from "./staff.js";
 
 export type CaptainOrderStats = {
@@ -47,4 +48,16 @@ export type StaffDetailView = {
   captainId: string | null;
   custody: StandingCustodyView | null;
   stats: CaptainOrderStats | null;
+};
+
+export type StaffOrderView = {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  createdAt: string;
+  deliveryFee: string | null;
+  waitFee: string | null;
+  commissionAmount: string | null;
+  customerTotal: string | null;
+  commissionSettled: boolean;
 };

@@ -147,7 +147,10 @@ export async function renderInvoiceImage(
     itemLines.length === 0
       ? 52
       : itemLines.reduce((sum, row) => sum + row.rowHeight, 0);
-  const showWait = Boolean(input.waitFee && input.waitFee !== "0");
+  const showWait = Boolean(
+    (input.waitMinutes && input.waitMinutes > 0) ||
+      (input.waitFee && input.waitFee !== "0"),
+  );
   const summaryH = showWait ? 196 : 148;
   const height =
     pad +
@@ -330,17 +333,18 @@ export async function renderInvoiceImage(
   context.strokeStyle = COLORS.line;
   context.stroke();
 
-  const billedMinutes =
-    input.waitMinutes && input.waitMinutes > 5
-      ? Math.floor((input.waitMinutes - 5) / 5) * 5
-      : 0;
   const summaryRows: { label: string; value: string; total?: boolean }[] = [
     { label: "مجموع المشتريات", value: formatAmount(input.purchasesTotal) },
     ...(showWait
       ? [
           {
-            label: billedMinutes > 0 ? `انتظار (${billedMinutes} د)` : "انتظار",
-            value: formatAmount(input.waitFee),
+            label:
+              input.waitMinutes && input.waitMinutes > 0
+                ? `انتظار (${input.waitMinutes} د)`
+                : "انتظار",
+            value: formatAmount(
+              input.waitFee && input.waitFee !== "0" ? input.waitFee : "0",
+            ),
           },
         ]
       : []),

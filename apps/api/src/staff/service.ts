@@ -11,13 +11,14 @@ import {
   type RoleKey,
   type StaffAccount,
   type StaffDetailView,
+  type StaffOrderView,
   type StaffRoleOption,
   type StandingCustodyView,
   type UserStatus,
 } from "@delivery/shared";
 import type { Prisma, PrismaClient } from "../generated/prisma/index.js";
 import { hashPassword } from "../auth/passwords.js";
-import { captainOrderStats } from "../people/stats.js";
+import { captainOrderStats, listCaptainOrders } from "../people/stats.js";
 
 const roleKeySet = new Set<string>(ROLE_KEYS);
 const statusSet = new Set<string>(USER_STATUSES);
@@ -351,6 +352,28 @@ export function createStaffService(options: StaffServiceOptions) {
             : null,
         stats,
       };
+    },
+
+    async orders(
+      userId: string,
+      query: { page: number; pageSize: number },
+    ): Promise<{ orders: StaffOrderView[]; page: PageMeta }> {
+      if (userId === SYSTEM_USER_ID) {
+        throw new StaffError("system_user", "هذا الحساب غير متاح");
+      }
+      const user = await options.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, captainProfile: { select: { id: true } } },
+      });
+      if (!user) {
+        throw new StaffError("not_found", "الحساب غير موجود");
+      }
+      const captainId = user.captainProfile?.id ?? null;
+      if (!captainId) {
+        const window = pageWindow(0, query.page, query.pageSize);
+        return { orders: [], page: window.meta };
+      }
+      return listCaptainOrders(options.prisma, captainId, query);
     },
 
     async deactivate(actor: AuthUser, userId: string): Promise<void> {
