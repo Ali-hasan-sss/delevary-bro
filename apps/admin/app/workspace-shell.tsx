@@ -5,21 +5,19 @@ import {
   AddressBook,
   ClipboardText,
   House,
-  Key,
   List,
   Gear,
   MapTrifold,
   Package,
   SignOut,
   Storefront,
+  UserCircle,
   Users,
   Wallet,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Modal } from "./modal";
-import { PasswordForm } from "./password-form";
 
 export function WorkspaceShell({
   user,
@@ -51,8 +49,9 @@ export function WorkspaceShell({
                   ? { title: "المالية", subtitle: "العمولات والغرامات والتسويات" }
                   : path.startsWith("/settings")
                     ? { title: "الإعدادات", subtitle: "أجور التوصيل وعمولة الشركة" }
-                    : { title: "لوحة التحكم", subtitle: "" };
-  const [passwordOpen, setPasswordOpen] = useState(false);
+                    : path.startsWith("/profile")
+                      ? { title: "ملفي", subtitle: "الاسم ورقم الهاتف وكلمة المرور" }
+                      : { title: "لوحة التحكم", subtitle: "" };
   const roles = user.roles.map((role) => ROLE_NAMES[role]).join("، ");
   const links = [
     { href: "/", label: "الرئيسية", icon: House },
@@ -121,16 +120,16 @@ export function WorkspaceShell({
           })}
         </nav>
         <div className="side-foot">
+          <Link
+            className="nav-link side-action"
+            href="/profile"
+            onClick={() => setMenuOpen(false)}
+          >
+            <UserCircle size={20} aria-hidden="true" />
+            ملفي
+          </Link>
           <p className="session-name">{user.displayName}</p>
           <p className="meta">{roles}</p>
-          <button
-            className="nav-link side-action"
-            type="button"
-            onClick={() => setPasswordOpen(true)}
-          >
-            <Key size={20} aria-hidden="true" />
-            كلمة المرور
-          </button>
           <form method="post" action="/api/session/logout">
             <button className="nav-link side-action" type="submit">
               <SignOut size={20} aria-hidden="true" />
@@ -161,15 +160,18 @@ export function WorkspaceShell({
             <h1>{pageTitle.title}</h1>
             {pageTitle.subtitle ? <p>{pageTitle.subtitle}</p> : null}
           </div>
-          <p className="session-name workspace-user">{user.displayName}</p>
+          <Link
+            className="workspace-account"
+            href="/profile"
+            aria-current={path.startsWith("/profile") ? "page" : undefined}
+            onClick={() => setMenuOpen(false)}
+          >
+            <span className="workspace-account-name">{user.displayName}</span>
+            <span className="workspace-account-role">{roles}</span>
+          </Link>
         </header>
         <main className={wide ? "main main-wide" : "main"}>{children}</main>
       </div>
-      {passwordOpen ? (
-        <Modal title="كلمة المرور" onClose={() => setPasswordOpen(false)}>
-          <PasswordForm />
-        </Modal>
-      ) : null}
     </div>
   );
 }

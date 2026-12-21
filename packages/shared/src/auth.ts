@@ -12,6 +12,12 @@ export type AuthUser = {
   permissions: PermissionKey[];
 };
 
+export type OwnProfile = {
+  displayName: string;
+  phone: string;
+  username: string;
+};
+
 export type AuthTokens = {
   accessToken: string;
   refreshToken: string;

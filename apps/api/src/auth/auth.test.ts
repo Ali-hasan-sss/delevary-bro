@@ -215,6 +215,37 @@ describe("authentication", () => {
     expect(afterReuse.body.error.code).toBe("session_expired");
   });
 
+  it("lets the signed-in user update name and phone", async () => {
+    const signedIn = await login(phoneOf("admin"));
+    const access = signedIn.body.tokens.accessToken as string;
+    const originalName = signedIn.body.user.displayName as string;
+    const nextPhone = `098${phoneOf("admin").slice(3)}`;
+    try {
+      const updated = await request(app)
+        .patch("/auth/profile")
+        .set("authorization", `Bearer ${access}`)
+        .send({ displayName: "مدير الاختبار", phone: nextPhone });
+      expect(updated.status).toBe(200);
+      expect(updated.body.profile.displayName).toBe("مدير الاختبار");
+      expect(updated.body.profile.phone).toBe(nextPhone);
+      const me = await request(app)
+        .get("/auth/me")
+        .set("authorization", `Bearer ${access}`);
+      expect(me.body.user.displayName).toBe("مدير الاختبار");
+      const conflict = await request(app)
+        .patch("/auth/profile")
+        .set("authorization", `Bearer ${access}`)
+        .send({ displayName: "مدير الاختبار", phone: phoneOf("captain") });
+      expect(conflict.status).toBe(409);
+      expect(conflict.body.error.code).toBe("phone_taken");
+    } finally {
+      await request(app)
+        .patch("/auth/profile")
+        .set("authorization", `Bearer ${access}`)
+        .send({ displayName: originalName, phone: phoneOf("admin") });
+    }
+  });
+
   it("blocks a protected route without a session", async () => {
     const response = await request(app).get("/auth/me");
     expect(response.status).toBe(401);

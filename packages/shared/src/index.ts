@@ -3,6 +3,7 @@ export type {
   AuthSuccess,
   AuthTokens,
   AuthUser,
+  OwnProfile,
   Workspace,
 } from "./auth.js";
 export { AUTH_PLATFORMS, workspaceFor } from "./auth.js";

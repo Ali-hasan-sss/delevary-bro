@@ -7,6 +7,7 @@ import {
   type AuthPlatform,
   type AuthSuccess,
   type AuthUser,
+  type OwnProfile,
   type PageMeta,
   type PermissionKey,
   type RoleKey,
@@ -481,6 +482,61 @@ export function createAuthService(options: AuthServiceOptions) {
         return null;
       }
       return { sessionId: session.id, user: toAuthUser(session.user) };
+    },
+
+    async profile(principal: AuthPrincipal): Promise<OwnProfile> {
+      const user = await options.prisma.user.findUnique({
+        where: { id: principal.user.id },
+        select: { displayName: true, phone: true, username: true },
+      });
+      if (!user) {
+        throw new AuthError("session_expired");
+      }
+      return {
+        displayName: user.displayName,
+        phone: user.phone ?? "",
+        username: user.username,
+      };
+    },
+
+    async updateProfile(
+      principal: AuthPrincipal,
+      input: { displayName: string; phone: string },
+    ): Promise<OwnProfile> {
+      const taken = await options.prisma.user.findFirst({
+        where: {
+          phone: input.phone,
+          id: { not: principal.user.id },
+        },
+        select: { id: true },
+      });
+      if (taken) {
+        throw new AuthError("phone_taken");
+      }
+      try {
+        const user = await options.prisma.user.update({
+          where: { id: principal.user.id },
+          data: { displayName: input.displayName, phone: input.phone },
+          select: { displayName: true, phone: true, username: true },
+        });
+        await writeAudit(options.prisma, {
+          actorId: principal.user.id,
+          action: "auth.profile.updated",
+          entityType: "user",
+          entityId: principal.user.id,
+          username: user.username,
+        });
+        return {
+          displayName: user.displayName,
+          phone: user.phone ?? "",
+          username: user.username,
+        };
+      } catch (error) {
+        if (isUniqueConflict(error)) {
+          throw new AuthError("phone_taken");
+        }
+        throw error;
+      }
     },
 
     async changePassword(

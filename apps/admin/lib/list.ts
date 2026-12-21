@@ -11,7 +11,7 @@ export type ListResult<T> = {
 
 export function one(value: string | string[] | undefined): string {
   const raw = Array.isArray(value) ? value[0] : value;
-  return (raw ?? "").trim().slice(0, 80);
+  return (raw ?? "").trim().slice(0, 160);
 }
 
 export function toQuery(

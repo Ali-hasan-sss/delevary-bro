@@ -101,7 +101,7 @@ body {
 .workspace-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   min-height: 72px;
   padding: 12px 28px;
   background: rgba(255, 251, 235, 0.92);
@@ -113,26 +113,80 @@ body {
 
 .workspace-bar .icon-button {
   display: none;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
 }
 
 .workspace-title {
   min-width: 0;
+  flex: 1 1 180px;
 }
 
 .workspace-title h1 {
   margin: 0;
+  overflow: hidden;
   font-size: 1.15rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workspace-title p {
   margin: 2px 0 0;
+  overflow: hidden;
   color: var(--color-muted-foreground);
   font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.workspace-user {
+.workspace-account {
+  display: grid;
+  justify-items: start;
+  gap: 0;
   margin-inline-start: auto;
+  max-width: min(280px, 46%);
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-card);
   color: var(--color-foreground);
+  text-decoration: none;
+}
+
+.workspace-account:hover {
+  border-color: #fdba74;
+}
+
+.workspace-account-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-account-role {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.profile-grid .stack {
+  max-width: none;
 }
 
 .sidebar-backdrop {
@@ -1064,6 +1118,14 @@ a.button-quiet {
 
   .workspace-bar {
     padding: 12px 16px;
+  }
+
+  .workspace-account {
+    max-width: min(220px, 48%);
+  }
+
+  .profile-grid {
+    grid-template-columns: 1fr;
   }
 
   .workspace-bar .icon-button {

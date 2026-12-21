@@ -34,6 +34,23 @@ const refreshSchema = z.object({
   refreshToken: z.string().min(20).max(500),
 });
 
+const profileSchema = z.object({
+  displayName: z.string().trim().min(1).max(160),
+  phone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .transform((value, context) => {
+      const phone = normalizePhone(value);
+      if (!phone) {
+        context.addIssue({ code: "custom", message: "رقم الهاتف غير صالح" });
+        return z.NEVER;
+      }
+      return phone;
+    }),
+});
+
 const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(200),
   newPassword: z.string().min(8).max(200),
@@ -240,6 +257,25 @@ export function authRouter(auth: AuthService): Router {
    *           application/json:
    *             schema: { $ref: "#/components/schemas/ErrorBody" }
    */
+  router.get("/profile", (req, res, next) => {
+    void (async () => {
+      const current = await principal(auth, req);
+      const profile = await auth.profile(current);
+      res.setHeader("cache-control", "no-store");
+      res.status(200).json({ profile });
+    })().catch((error: unknown) => fail(error, next));
+  });
+
+  router.patch("/profile", (req, res, next) => {
+    void (async () => {
+      const current = await principal(auth, req);
+      const body = profileSchema.parse(req.body);
+      const profile = await auth.updateProfile(current, body);
+      res.setHeader("cache-control", "no-store");
+      res.status(200).json({ profile });
+    })().catch((error: unknown) => fail(error, next));
+  });
+
   router.get("/me", (req, res, next) => {
     void (async () => {
       const current = await principal(auth, req);

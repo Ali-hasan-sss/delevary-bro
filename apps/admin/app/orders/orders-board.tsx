@@ -42,7 +42,17 @@ type Mode =
   | { kind: "assign"; order: OrderListItem }
   | { kind: "release"; order: OrderListItem };
 
+/** Pending «معلق», plus every open status that is not «مكتمل» or «ملغى». */
+const ROOM_STATUSES: OrderStatus[] = ORDER_STATUSES.filter(
+  (status) => status !== "COMPLETED" && status !== "CANCELLED",
+);
+
 const STATUS_TABS: { value: string; label: string; statuses: OrderStatus[] }[] = [
+  {
+    value: ROOM_STATUSES.join(","),
+    label: "غرفة الطلبات",
+    statuses: ROOM_STATUSES,
+  },
   { value: "", label: "الكل", statuses: [...ORDER_STATUSES] },
   { value: "DRAFT", label: ORDER_STATUS_LABELS.DRAFT, statuses: ["DRAFT"] },
   { value: "AVAILABLE", label: ORDER_STATUS_LABELS.AVAILABLE, statuses: ["AVAILABLE"] },
